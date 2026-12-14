@@ -23,6 +23,7 @@ export type ArStatus =
 
 export type CalibrationStage = 'idle' | 'pick-front' | 'pick-back';
 export type CalibrationTrackingQuality = 'none' | 'estimated' | 'plane-projected' | 'locked';
+export type CameraPresetKey = 'overview' | 'top-down' | 'chair';
 
 export interface GhostSnapshot {
   readonly spec: MonitorSpec;
@@ -53,6 +54,9 @@ export interface VisualizerState {
   readonly viewerDistanceM: number | null;
   readonly helpModalOpen: boolean;
   readonly customPopoverOpen: boolean;
+  readonly hudCollapsed: boolean;
+  readonly cameraPreset: CameraPresetKey;
+  readonly arOverviewOpen: boolean;
 }
 
 export interface VisualizerStore {
@@ -79,6 +83,11 @@ export interface VisualizerStore {
   setViewerDistanceM(distanceM: number | null): void;
   setHelpModalOpen(open: boolean): void;
   setCustomPopoverOpen(open: boolean): void;
+  setHudCollapsed(collapsed: boolean): void;
+  toggleHudCollapsed(): void;
+  setCameraPreset(preset: CameraPresetKey): void;
+  setArOverviewOpen(open: boolean): void;
+  toggleArOverview(): void;
   resetTransform(): void;
 }
 
@@ -108,6 +117,9 @@ export function createVisualizerStore(): VisualizerStore {
     viewerDistanceM: null,
     helpModalOpen: false,
     customPopoverOpen: false,
+    hudCollapsed: false,
+    cameraPreset: 'overview',
+    arOverviewOpen: false,
   });
 
   const listeners = new Set<(next: VisualizerState) => void>();
@@ -235,11 +247,16 @@ export function createVisualizerStore(): VisualizerStore {
         liveMeasureDistanceM: stage === 'pick-back' ? sanitizedDist : null,
         calibrationHint: stage === 'idle' ? null : hint,
         calibrationTrackingQuality: nextQuality,
+        ...(stage !== 'idle' ? { arOverviewOpen: false, hudCollapsed: false } : {}),
       });
     },
 
     setArSessionState(isArActive: boolean, arStatus: ArStatus): void {
-      update({ isArActive, arStatus });
+      update({
+        isArActive,
+        arStatus,
+        ...(!isArActive ? { arOverviewOpen: false } : {}),
+      });
     },
 
     setViewerDistanceM(distanceM: number | null): void {
@@ -256,6 +273,36 @@ export function createVisualizerStore(): VisualizerStore {
 
     setCustomPopoverOpen(open: boolean): void {
       update({ customPopoverOpen: Boolean(open) });
+    },
+
+    setHudCollapsed(collapsed: boolean): void {
+      const nextCollapsed = state.calibrationStage !== 'idle' ? false : Boolean(collapsed);
+      update({ hudCollapsed: nextCollapsed });
+    },
+
+    toggleHudCollapsed(): void {
+      if (state.calibrationStage !== 'idle') {
+        update({ hudCollapsed: false });
+        return;
+      }
+      update({ hudCollapsed: !state.hudCollapsed });
+    },
+
+    setCameraPreset(preset: CameraPresetKey): void {
+      if (preset !== 'overview' && preset !== 'top-down' && preset !== 'chair') {
+        return;
+      }
+      update({ cameraPreset: preset });
+    },
+
+    setArOverviewOpen(open: boolean): void {
+      const allowed = state.isArActive && state.calibrationStage === 'idle';
+      update({ arOverviewOpen: allowed ? Boolean(open) : false });
+    },
+
+    toggleArOverview(): void {
+      const allowed = state.isArActive && state.calibrationStage === 'idle';
+      update({ arOverviewOpen: allowed ? !state.arOverviewOpen : false });
     },
 
     resetTransform(): void {

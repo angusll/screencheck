@@ -103,4 +103,50 @@ describe('VisualizerStore', () => {
     expect(store.getState().depthOffsetM).toBe(0);
     unsub();
   });
+
+  it('manages hudCollapsed, cameraPreset, and arOverviewOpen with AR/calibration invariants', () => {
+    const store = createVisualizerStore();
+    expect(store.getState().hudCollapsed).toBe(false);
+    expect(store.getState().cameraPreset).toBe('overview');
+    expect(store.getState().arOverviewOpen).toBe(false);
+
+    // arOverviewOpen cannot open when AR is inactive
+    store.setArOverviewOpen(true);
+    expect(store.getState().arOverviewOpen).toBe(false);
+
+    // Camera presets switch cleanly
+    store.setCameraPreset('top-down');
+    expect(store.getState().cameraPreset).toBe('top-down');
+    store.setCameraPreset('chair');
+    expect(store.getState().cameraPreset).toBe('chair');
+
+    // HUD collapse toggles cleanly
+    store.toggleHudCollapsed();
+    expect(store.getState().hudCollapsed).toBe(true);
+    store.setHudCollapsed(false);
+    expect(store.getState().hudCollapsed).toBe(false);
+    store.toggleHudCollapsed();
+    expect(store.getState().hudCollapsed).toBe(true);
+
+    // When AR is active and idle, 3D View can open
+    store.setArSessionState(true, 'placed');
+    store.toggleArOverview();
+    expect(store.getState().arOverviewOpen).toBe(true);
+
+    // Starting calibration closes 3D View and expands HUD so prompts stay visible
+    store.setCalibrationState('pick-front');
+    expect(store.getState().arOverviewOpen).toBe(false);
+    expect(store.getState().hudCollapsed).toBe(false);
+
+    // Cannot reopen 3D View during calibration
+    store.setArOverviewOpen(true);
+    expect(store.getState().arOverviewOpen).toBe(false);
+
+    // Ending AR session closes 3D View
+    store.setCalibrationState('idle');
+    store.setArOverviewOpen(true);
+    expect(store.getState().arOverviewOpen).toBe(true);
+    store.setArSessionState(false, 'ready');
+    expect(store.getState().arOverviewOpen).toBe(false);
+  });
 });
