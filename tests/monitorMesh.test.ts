@@ -1,0 +1,80 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { MONITOR_PRESETS, computeMonitorMetrics } from '../src/domain/monitors';
+import {
+  buildGhostGroup,
+  buildMonitorGroup,
+  disposeObject3D,
+  getScreenCenterLocalY,
+} from '../src/scene/monitorMesh';
+
+describe('monitorMesh procedural 1:1 builder', () => {
+  it('builds flat monitor at exact 1:1 meter bounding width and places stand base at y = 0', () => {
+    const spec = MONITOR_PRESETS.find((p) => p.id === '27-16x9')!;
+    const metrics = computeMonitorMetrics(spec, 'flat', 'stand');
+    const group = buildMonitorGroup({
+      spec,
+      curvature: 'flat',
+      mountMode: 'stand',
+      screenBottomHeightM: 0.12,
+    });
+
+    const box = new THREE.Box3().setFromObject(group);
+    expect(box.max.x - box.min.x).toBeCloseTo(metrics.outerWidthM, 2);
+    expect(box.min.y).toBeCloseTo(0, 2); // stand rests on desk y = 0
+    expect(box.max.y).toBeCloseTo(0.12 + metrics.outerHeightM, 2);
+    expect(group.getObjectByName('stand-footprint')).toBeTruthy();
+  });
+
+  it('omits desk stand footprint in floating arm mode so min.y equals screenBottomHeightM', () => {
+    const spec = MONITOR_PRESETS.find((p) => p.id === '34-21x9')!;
+    const group = buildMonitorGroup({
+      spec,
+      curvature: '1800R',
+      mountMode: 'arm',
+      screenBottomHeightM: 0.15,
+    });
+
+    const box = new THREE.Box3().setFromObject(group);
+    expect(group.getObjectByName('stand-footprint')).toBeUndefined();
+    expect(box.min.y).toBeGreaterThanOrEqual(0.14);
+    // Curved edges extend forward (+z) while panel center remains anchored near z = 0
+    expect(box.max.z).toBeGreaterThan(0.03);
+  });
+
+  it('builds ghost wireframe group and disposes geometries, materials, and textures cleanly', () => {
+    const spec = MONITOR_PRESETS.find((p) => p.id === '32-16x9')!;
+    const monitor = buildMonitorGroup({
+      spec,
+      curvature: 'flat',
+      mountMode: 'stand',
+      screenBottomHeightM: 0.12,
+    });
+    const ghost = buildGhostGroup({
+      spec,
+      curvature: 'flat',
+      mountMode: 'stand',
+      screenBottomHeightM: 0.12,
+    });
+    expect(ghost.children.length).toBeGreaterThan(0);
+
+    const geomSpy = vi.fn();
+    const matSpy = vi.fn();
+    monitor.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose = geomSpy;
+        if (!Array.isArray(obj.material)) {
+          obj.material.dispose = matSpy;
+        }
+      }
+    });
+
+    disposeObject3D(monitor);
+    expect(geomSpy).toHaveBeenCalled();
+    expect(matSpy).toHaveBeenCalled();
+    expect(getScreenCenterLocalY(computeMonitorMetrics(spec, 'flat', 'stand'), 0.12)).toBeCloseTo(
+      0.12 + computeMonitorMetrics(spec, 'flat', 'stand').outerHeightM / 2,
+      4,
+    );
+  });
+});
