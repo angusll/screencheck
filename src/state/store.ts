@@ -22,6 +22,7 @@ export type ArStatus =
   | 'placed';
 
 export type CalibrationStage = 'idle' | 'pick-front' | 'pick-back';
+export type CalibrationTrackingQuality = 'none' | 'estimated' | 'plane-projected' | 'locked';
 
 export interface GhostSnapshot {
   readonly spec: MonitorSpec;
@@ -45,6 +46,7 @@ export interface VisualizerState {
   readonly calibrationStage: CalibrationStage;
   readonly liveMeasureDistanceM: number | null;
   readonly calibrationHint: string | null;
+  readonly calibrationTrackingQuality: CalibrationTrackingQuality;
   readonly ghost: GhostSnapshot | null;
   readonly arStatus: ArStatus;
   readonly isArActive: boolean;
@@ -71,6 +73,7 @@ export interface VisualizerStore {
     stage: CalibrationStage,
     liveDistanceM?: number | null,
     hint?: string | null,
+    trackingQuality?: CalibrationTrackingQuality,
   ): void;
   setArSessionState(isArActive: boolean, arStatus: ArStatus): void;
   setViewerDistanceM(distanceM: number | null): void;
@@ -98,6 +101,7 @@ export function createVisualizerStore(): VisualizerStore {
     calibrationStage: 'idle',
     liveMeasureDistanceM: null,
     calibrationHint: null,
+    calibrationTrackingQuality: 'none',
     ghost: null,
     arStatus: 'unsupported',
     isArActive: false,
@@ -214,15 +218,23 @@ export function createVisualizerStore(): VisualizerStore {
       stage: CalibrationStage,
       liveDistanceM: number | null = null,
       hint: string | null = null,
+      trackingQuality?: CalibrationTrackingQuality,
     ): void {
       const sanitizedDist =
         liveDistanceM !== null && Number.isFinite(liveDistanceM) && liveDistanceM >= 0
           ? liveDistanceM
           : null;
+      const nextQuality: CalibrationTrackingQuality =
+        stage === 'idle'
+          ? 'none'
+          : trackingQuality !== undefined
+            ? trackingQuality
+            : state.calibrationTrackingQuality;
       update({
         calibrationStage: stage,
         liveMeasureDistanceM: stage === 'pick-back' ? sanitizedDist : null,
         calibrationHint: stage === 'idle' ? null : hint,
+        calibrationTrackingQuality: nextQuality,
       });
     },
 

@@ -170,6 +170,7 @@ export function createHud(
   stopArPassthrough(scanBanner);
 
   // Center 2-point desk calibration prompt
+  const calPulseDot = el('span', { class: 'hud-pulse-dot hud-pulse-dot--amber', 'aria-hidden': 'true' });
   const calPromptText = el('p', { class: 'hud-scan-text' });
   const calHintText = el('p', { class: 'hud-cal-hint' });
   calHintText.hidden = true;
@@ -186,7 +187,7 @@ export function createHud(
   );
   const calBanner = el('section', { class: 'hud-panel hud-scan-banner' }, [
     el('div', { class: 'hud-scan-status' }, [
-      el('span', { class: 'hud-pulse-dot hud-pulse-dot--amber', 'aria-hidden': 'true' }),
+      calPulseDot,
       calPromptText,
     ]),
     calHintText,
@@ -606,8 +607,28 @@ export function createHud(
     const isCalibrating = state.isArActive && state.calibrationStage !== 'idle';
     calBanner.hidden = !isCalibrating;
     calCaptureBtn.hidden = !isCalibrating;
-    calHintText.hidden = !isCalibrating || !state.calibrationHint;
-    calHintText.textContent = state.calibrationHint ?? '';
+    const isSurfaceLocked =
+      state.calibrationTrackingQuality === 'locked' ||
+      state.calibrationTrackingQuality === 'plane-projected';
+    calPulseDot.classList.toggle('hud-pulse-dot--amber', !isSurfaceLocked);
+
+    let effectiveCalHint = state.calibrationHint;
+    let isLockedHint = false;
+    if (!effectiveCalHint && isCalibrating) {
+      if (state.calibrationTrackingQuality === 'estimated') {
+        effectiveCalHint =
+          'Surface not locked — aim at the middle of your desk first for best accuracy.';
+      } else if (state.calibrationTrackingQuality === 'plane-projected') {
+        effectiveCalHint = 'Desk plane locked (edge projection active).';
+        isLockedHint = true;
+      } else if (state.calibrationTrackingQuality === 'locked') {
+        effectiveCalHint = 'Desk surface locked.';
+        isLockedHint = true;
+      }
+    }
+    calHintText.hidden = !isCalibrating || !effectiveCalHint;
+    calHintText.textContent = effectiveCalHint ?? '';
+    calHintText.classList.toggle('hud-cal-hint--locked', isLockedHint);
     if (state.calibrationStage === 'pick-front') {
       calPromptText.textContent =
         "Aim the ring (or hold phone) at your desk's front edge, then tap Set Front Edge.";

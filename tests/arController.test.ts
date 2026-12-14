@@ -524,4 +524,195 @@ describe('arController & deskPreview', () => {
       else delete (navigator as unknown as Record<string, unknown>).xr;
     }
   });
+
+  it('locks desk plane from front edge, ignores wall/floor/clutter hits, and ray-projects onto desk plane at back edge', async () => {
+    const mockSession = createMockXrSession();
+    const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
+    Object.defineProperty(navigator, 'xr', {
+      value: {
+        isSessionSupported: vi.fn(async () => true),
+        requestSession: vi.fn(async () => mockSession),
+      },
+      configurable: true,
+    });
+
+    try {
+      const store = createVisualizerStore();
+      const refSpace = {};
+      const renderer = {
+        xr: {
+          enabled: true,
+          setReferenceSpaceType: vi.fn(),
+          setSession: vi.fn(async () => {}),
+          getReferenceSpace: vi.fn(() => refSpace),
+        },
+      } as unknown as THREE.WebGLRenderer;
+      const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
+      const ctrl = createArSessionController({
+        renderer,
+        scene,
+        overlayRoot,
+        store,
+      });
+
+      await ctrl.startSession();
+      ctrl.startDeskCalibration();
+
+      const makePoseMatrix = (x: number, y: number, z: number, eulerX = 0) => {
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(eulerX, 0, 0, 'XYZ'));
+        return new THREE.Matrix4()
+          .compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1))
+          .elements;
+      };
+
+      // Step 1: Front edge on horizontal desk plane at (0, 0.75, 0.30)
+      const frontFrame = {
+        getViewerPose: () => ({
+          transform: { position: { x: 0, y: 1.15, z: 0.7 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+        }),
+        getHitTestResults: () => [
+          {
+            getPose: () => ({
+              transform: {
+                position: { x: 0, y: 0.75, z: 0.3 },
+                matrix: makePoseMatrix(0, 0.75, 0.3, 0),
+              },
+            }),
+          },
+        ],
+      } as unknown as XRFrame;
+
+      ctrl.handleFrame(100, frontFrame, 0.3);
+      expect(store.getState().calibrationTrackingQuality).toBe('locked');
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().calibrationStage).toBe('pick-back');
+
+      // Step 2a: Aiming at back edge hits a vertical wall and a +10 cm clutter object -> both rejected,
+      // falls back to exact ray-plane intersection on locked y = 0.75!
+      // Viewer at (0, 1.15, 0.10) pitched down 45° along -Z -> ray hits y = 0.75 at z = 0.10 - 0.40 = -0.30 (exact 60 cm depth!)
+      const pitchDown45 = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(-Math.PI / 4, 0, 0, 'YXZ'),
+      );
+      const wallAndClutterFrame = {
+        getViewerPose: () => ({
+          transform: {
+            position: { x: 0, y: 1.15, z: 0.1 },
+            orientation: { x: pitchDown45.x, y: pitchDown45.y, z: pitchDown45.z, w: pitchDown45.w },
+          },
+        }),
+        getHitTestResults: () => [
+          {
+            getPose: () => ({
+              transform: {
+                position: { x: 0, y: 0.95, z: -0.9 },
+                matrix: makePoseMatrix(0, 0.95, -0.9, Math.PI / 2), // vertical wall
+              },
+            }),
+          },
+          {
+            getPose: () => ({
+              transform: {
+                position: { x: 0, y: 0.85, z: -0.2 },
+                matrix: makePoseMatrix(0, 0.85, -0.2, 0), // +10 cm clutter on desk
+              },
+            }),
+          },
+        ],
+      } as unknown as XRFrame;
+
+      ctrl.handleFrame(200, wallAndClutterFrame, 0.3);
+      expect(store.getState().calibrationTrackingQuality).toBe('plane-projected');
+      expect(store.getState().liveMeasureDistanceM).toBeCloseTo(0.6, 2);
+
+      // Step 2b: Capture back edge -> exact 0.60 m depth, anchor at (0, 0.75, -0.30)
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().deskDepthM).toBeCloseTo(0.6, 2);
+      expect(store.getState().calibrationTrackingQuality).toBe('none');
+      expect(ctrl.getAnchorGroup().position.y).toBeCloseTo(0.75, 3);
+      expect(ctrl.getAnchorGroup().position.z).toBeCloseTo(-0.3, 3);
+    } finally {
+      if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
+      else delete (navigator as unknown as Record<string, unknown>).xr;
+    }
+  });
+
+  it('stabilizes noisy back-edge hits against single-frame spikes and reports estimated quality without surface lock', async () => {
+    const mockSession = createMockXrSession();
+    const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
+    Object.defineProperty(navigator, 'xr', {
+      value: {
+        isSessionSupported: vi.fn(async () => true),
+        requestSession: vi.fn(async () => mockSession),
+      },
+      configurable: true,
+    });
+
+    try {
+      const store = createVisualizerStore();
+      const refSpace = {};
+      const renderer = {
+        xr: {
+          enabled: true,
+          setReferenceSpaceType: vi.fn(),
+          setSession: vi.fn(async () => {}),
+          getReferenceSpace: vi.fn(() => refSpace),
+        },
+      } as unknown as THREE.WebGLRenderer;
+      const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
+      const ctrl = createArSessionController({
+        renderer,
+        scene,
+        overlayRoot,
+        store,
+      });
+
+      await ctrl.startSession();
+      ctrl.startDeskCalibration();
+
+      // Without any hit-test surface, tracking quality is 'estimated'
+      const noHitFrame = {
+        getViewerPose: () => ({
+          transform: { position: { x: 0, y: 1.0, z: 0.4 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+        }),
+        getHitTestResults: () => [],
+      } as unknown as XRFrame;
+      ctrl.handleFrame(50, noHitFrame, 0.3);
+      expect(store.getState().calibrationTrackingQuality).toBe('estimated');
+
+      const makeHitFrame = (x: number, y: number, z: number) =>
+        ({
+          getViewerPose: () => ({
+            transform: { position: { x: 0, y: 1.15, z: 0.5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+          }),
+          getHitTestResults: () => [
+            {
+              getPose: () => ({
+                transform: {
+                  position: { x, y, z },
+                  matrix: new THREE.Matrix4().makeTranslation(x, y, z).elements,
+                },
+              }),
+            },
+          ],
+        }) as unknown as XRFrame;
+
+      // Capture front edge at z = 0.35
+      ctrl.handleFrame(100, makeHitFrame(0, 0.75, 0.35), 0.3);
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+
+      // Feed 3 steady back-edge hits at z = -0.35, then 1 wild outlier spike at z = -0.95 right before tap
+      ctrl.handleFrame(140, makeHitFrame(0, 0.75, -0.35), 0.3);
+      ctrl.handleFrame(160, makeHitFrame(0, 0.75, -0.352), 0.3);
+      ctrl.handleFrame(180, makeHitFrame(0, 0.75, -0.348), 0.3);
+      ctrl.handleFrame(200, makeHitFrame(0, 0.75, -0.95), 0.3); // 60 cm spike!
+
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().deskDepthM).toBeCloseTo(0.7, 2);
+    } finally {
+      if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
+      else delete (navigator as unknown as Record<string, unknown>).xr;
+    }
+  });
 });

@@ -108,4 +108,28 @@ describe('HUD controls and XSS-safe DOM updates', () => {
     expect(actions.onCancelCalibration).toHaveBeenCalledTimes(1);
     hud.destroy();
   });
+
+  it('displays calibration surface lock status in HUD banner based on tracking quality', () => {
+    const store = createVisualizerStore();
+    const root = document.createElement('div');
+    const hud = createHud(root, store, makeActions());
+
+    store.setArSessionState(true, 'scanning');
+    store.setCalibrationState('pick-front', null, null, 'estimated');
+    const hintEl = root.querySelector<HTMLElement>('.hud-cal-hint')!;
+    expect(hintEl.hidden).toBe(false);
+    expect(hintEl.textContent).toContain('Surface not locked');
+
+    store.setCalibrationState('pick-front', null, null, 'locked');
+    expect(hintEl.textContent).toContain('Desk surface locked');
+
+    store.setCalibrationState('pick-back', 0.62, null, 'plane-projected');
+    expect(hintEl.textContent).toContain('Desk plane locked');
+
+    // Explicit error hint overrides passive lock status
+    store.setCalibrationState('pick-back', 0.04, 'Move at least 10 cm toward the back edge', 'locked');
+    expect(hintEl.textContent).toContain('Move at least 10 cm');
+
+    hud.destroy();
+  });
 });

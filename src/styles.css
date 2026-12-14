@@ -271,6 +271,10 @@ body {
   line-height: 1.35;
 }
 
+.hud-cal-hint--locked {
+  color: #7dd3fc;
+}
+
 .hud-calibration-actions {
   display: flex;
   gap: 8px;
