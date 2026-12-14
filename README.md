@@ -1,94 +1,90 @@
-# AR Monitor Visualizer
+# ScreenCheck
 
-A WebXR augmented reality and 3D desk preview web application for visualizing true-to-scale computer monitors on your desk before you buy.
+**See how a new monitor actually fits on your desk—before you buy it.**
 
-## Live Demo
+ScreenCheck lets you place true-to-scale monitors directly on your real desk using WebXR augmented reality, or explore them in an interactive 3D desk preview on any desktop browser. No app download, no account, and no guesswork from spec sheets.
 
-**Public URL:** https://ar-monitor-visualizer.vercel.app
+### 👉 [Launch ScreenCheck](https://ar-monitor-visualizer.vercel.app)
 
-- **Mobile (WebXR AR):** Open the URL on a WebXR-capable device (such as Chrome on Android with ARCore) and tap **Start AR** to place and inspect monitors at 1:1 physical scale on your desk.
-- **Desktop / Non-AR Browsers:** Automatically loads an interactive 3D desk preview so you can still compare monitor sizes, curvature, mounting, and desk clearance.
+> Works in the browser at **https://ar-monitor-visualizer.vercel.app** — WebXR AR on supported mobile devices (e.g. Chrome on Android with ARCore) and interactive 3D studio preview on desktop.
 
-> Note: WebXR requires a secure HTTPS context, which is provided automatically on the Vercel deployment.
+---
 
-## Features
+## Why Use It
 
-- **True-to-Scale Monitor Presets & Custom Sizes**
-  - Built-in presets: `24" 16:9`, `27" 16:9`, `32" 16:9`, `34" 21:9`, `38" 21:9`, and `49" 32:9`.
-  - Custom monitor configurator supporting diagonals from `15"` to `65"` across `16:9`, `16:10`, `21:9`, and `32:9` aspect ratios.
-- **Curvature & Mount Options**
-  - Cycle curvature between `Flat`, `1800R`, `1500R`, and `1000R` with accurate chord width and sagitta geometry.
-  - Toggle between a desk **Stand** and a **Monitor Arm** mount to compare back clearance and remaining front desk space.
-- **Ghost Comparison Overlay**
-  - Pin the current monitor configuration as a translucent ghost silhouette, then switch sizes, aspect ratios, or curvature to compare them directly in place.
-- **Desk Depth Calibration (AR)**
-  - Measure your actual desk depth in AR by marking the front and back edges, using horizontal plane-locking and outlier stabilization to align the monitor to your desk surface and depth.
-  - Also supports manual placement ahead of the camera and free height, depth, lateral, and yaw adjustments.
-- **Live Ergonomic & Dimension Readouts**
-  - Displays physical width, height, depth, remaining front desk space, viewing distance, and calculated horizontal field of view (FOV).
+Spec sheets only tell you diagonal inches. They don't show whether a `34"` ultrawide crowds your speakers, whether a `49"` super-ultrawide feels too wide from your chair, or how much keyboard space you gain by switching from a stock stand to a monitor arm.
 
-## Tech Stack
+ScreenCheck puts every monitor at **1:1 physical scale** right in front of you so you can decide with confidence.
 
-- **TypeScript** + **Vite**
-- **Three.js** (`WebGLRenderer` + WebXR)
-- **Vitest** + **jsdom** for unit tests
-- **Vercel** for static hosting and security headers (`vercel.json`)
+---
 
-## Local Development
+## What You Can Do
 
-### Prerequisites
+### 1. Place True-to-Scale Monitors on Your Desk
+- **Popular Presets:** Switch instantly between `24" 16:9`, `27" 16:9`, `32" 16:9`, `34" 21:9`, `38" 21:9`, and `49" 32:9`.
+- **Custom Sizes:** Enter any diagonal from `15"` to `65"` with `16:9`, `16:10`, `21:9`, or `32:9` aspect ratios.
 
-- Node.js 22+
-- npm
+### 2. Compare Two Monitors Side-by-Side (Ghost Overlay)
+- Pin your current monitor—or your top contender—as a translucent **ghost silhouette**.
+- Switch to another size, aspect ratio, or curvature to see the exact difference in width, height, and footprint without losing your reference.
 
-### Commands
+### 3. Test Flat vs. Curved Panels
+- Cycle between **Flat**, **1800R**, **1500R**, and **1000R** curvature.
+- Accurately models curved chord width and panel depth so you can judge wrap-around immersion from your actual seating distance.
+
+### 4. Stand vs. Monitor Arm Clearance
+- Toggle between a **Desk Stand** and a **Monitor Arm** mount to see how much depth a stock stand consumes and how much front desk space an arm frees up for your keyboard and mouse.
+
+### 5. Calibrate to Your Real Desk Depth (AR)
+- Use **Calibrate Desk** in AR to mark the front and back edges of your desk.
+- Locks the monitor to your actual desk surface and depth, giving you realistic back-clearance and front-space measurements.
+
+### 6. Live Ergonomics & Dimension Readouts
+- See real-time physical **width, height, and depth**, **remaining front desk space**, **viewing distance**, and **horizontal field of view (FOV)** as you move around your desk.
+
+---
+
+## How to Use
+
+### On Mobile (AR Mode)
+1. Open **[ar-monitor-visualizer.vercel.app](https://ar-monitor-visualizer.vercel.app)** in a WebXR-capable browser (such as Chrome on Android).
+2. Tap **Start AR** and scan your desk surface (or tap **Calibrate Desk** to lock to your desk's front and back edges).
+3. Switch presets, cycle curvature, pin a ghost overlay, and drag or adjust height, depth, and angle to find your ideal setup.
+
+### On Desktop (3D Studio Preview)
+1. Open **[ar-monitor-visualizer.vercel.app](https://ar-monitor-visualizer.vercel.app)** in any modern browser.
+2. Orbit and zoom around the 3D desk to inspect monitor scale, stand vs. arm clearance, and viewing distance.
+3. Adjust desk depth, monitor presets, curvature, and ghost comparisons interactively.
+
+---
+
+## Specifications Supported
+
+| Option | Supported Values |
+| --- | --- |
+| **Built-in Presets** | `24" 16:9`, `27" 16:9`, `32" 16:9`, `34" 21:9`, `38" 21:9`, `49" 32:9` |
+| **Custom Diagonal** | `15"` – `65"` |
+| **Aspect Ratios** | `16:9`, `16:10`, `21:9`, `32:9` |
+| **Curvature** | `Flat`, `1800R`, `1500R`, `1000R` |
+| **Mount Modes** | Desk Stand, Monitor Arm |
+| **Desk Depth Range** | `40 cm` – `120 cm` |
+
+---
+
+## Running Locally
+
+Built with TypeScript, Vite, and Three.js. Requires Node.js 22+.
 
 ```bash
-# Install dependencies
 npm install
-
-# Start local dev server (http://127.0.0.1:5173)
-npm run dev
-
-# Typecheck
-npm run typecheck
-
-# Run unit tests
-npm test
-
-# Build for production
-npm run build
-
-# Preview production build locally (http://127.0.0.1:5173)
-npm run preview
+npm run dev        # Start local server at http://127.0.0.1:5173
 ```
 
-## Project Structure
+Additional scripts:
 
-```text
-├── src/
-│   ├── domain/monitors.ts        # Monitor geometry, presets, FOV, and desk clearance math
-│   ├── scene/
-│   │   ├── deskPreview.ts        # 3D studio desk preview controller for non-AR mode
-│   │   └── monitorMesh.ts        # Procedural flat/curved monitor & ghost 3D meshes
-│   ├── state/store.ts            # Reactive visualizer state store
-│   ├── ui/
-│   │   ├── dom.ts                # Safe DOM & SVG helper utilities
-│   │   └── hud.ts                # Spatial HUD controls, readouts, and modals
-│   ├── xr/
-│   │   ├── arController.ts       # WebXR session lifecycle, hit-testing, and desk calibration
-│   │   └── measurementFilter.ts  # Plane-lock projection and point stabilization
-│   ├── main.ts                   # App bootstrap and render loop
-│   └── styles.css                # HUD and viewport styles
-├── tests/                        # Vitest unit tests
-├── vercel.json                   # Production CSP & Permissions-Policy headers
-└── .github/workflows/deploy.yml  # CI (typecheck, test, build) and Vercel deployments
+```bash
+npm run typecheck  # TypeScript check
+npm test           # Run Vitest unit tests
+npm run build      # Production build
+npm run preview    # Preview production build locally
 ```
-
-## Deployment
-
-Deployments are automated via GitHub Actions (`.github/workflows/deploy.yml`):
-
-- **Pull Requests** run typecheck, tests, and build, then publish a Vercel Preview deployment.
-- **Pushes to `main`** run CI and deploy to production at https://ar-monitor-visualizer.vercel.app.
-- `vercel.json` configures `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, and `Permissions-Policy` (allowing `camera=(self)` and `xr-spatial-tracking=(self)` for WebXR).
