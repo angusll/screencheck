@@ -224,14 +224,17 @@ export function createHud(
 
   const collapsedBar = el('div', { class: 'hud-panel hud-collapsed-bar' }, [
     el('div', { class: 'hud-collapsed-info' }, [collapsedTitleEl, collapsedMetricEl]),
-    el('div', { class: 'hud-collapsed-actions' }, [
-      collapsedOverviewBtn,
-      expandHudBtn,
-      collapsedArBtn,
-    ]),
+    el('div', { class: 'hud-collapsed-actions' }, [collapsedOverviewBtn, collapsedArBtn]),
   ]);
   collapsedBar.hidden = true;
   stopArPassthrough(collapsedBar);
+
+  // Floating bottom Controls pill shown when HUD is collapsed
+  const collapsedControls = el('div', { class: 'hud-panel hud-collapsed-controls' }, [
+    expandHudBtn,
+  ]);
+  collapsedControls.hidden = true;
+  stopArPassthrough(collapsedControls);
 
   // 3D camera view preset pill bar (visible in 3D Preview and in-AR 3D View)
   const cameraPresetButtons = new Map<CameraPresetKey, HTMLButtonElement>();
@@ -659,6 +662,7 @@ export function createHud(
   overlayRoot.appendChild(calBanner);
   overlayRoot.appendChild(customPopover);
   overlayRoot.appendChild(bottomDock);
+  overlayRoot.appendChild(collapsedControls);
   overlayRoot.appendChild(helpModal);
 
   function render(state: VisualizerState): void {
@@ -757,6 +761,7 @@ export function createHud(
     topBar.hidden = isCollapsed;
     bottomDock.hidden = isCollapsed;
     collapsedBar.hidden = !isCollapsed;
+    collapsedControls.hidden = !isCollapsed;
 
     const showCameraBar = (!state.isArActive || state.arOverviewOpen) && !isCalibrating;
     cameraBar.hidden = !showCameraBar;
@@ -815,7 +820,11 @@ export function createHud(
       calCaptureBtn.textContent = 'Set Back Edge';
     }
 
-    const showScanBanner = state.isArActive && state.arStatus !== 'placed' && !isCalibrating;
+    const showScanBanner =
+      state.isArActive &&
+      state.arStatus !== 'placed' &&
+      !isCalibrating &&
+      !state.arOverviewOpen;
     scanBanner.hidden = !showScanBanner;
     manualAheadBtn.hidden = !showScanBanner;
     if (state.arStatus === 'scanning-slow') {

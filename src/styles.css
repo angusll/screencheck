@@ -252,6 +252,8 @@ body {
   font-weight: 600;
   color: var(--ink-primary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hud-collapsed-metric {
@@ -259,8 +261,7 @@ body {
   font-size: 0.72rem;
   color: var(--ink-secondary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
 .hud-collapsed-actions {
@@ -268,6 +269,18 @@ body {
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
+}
+
+.hud-collapsed-controls {
+  margin-top: auto;
+  padding: 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hud-scan-banner:not([hidden]) ~ .hud-collapsed-controls {
+  margin-top: 0;
 }
 
 .hud-btn--compact {

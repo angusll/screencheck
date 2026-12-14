@@ -161,11 +161,19 @@ describe('HUD controls and XSS-safe DOM updates', () => {
     collapsedBar.dispatchEvent(collapsedXrEv);
     expect(collapsedXrEv.defaultPrevented).toBe(true);
 
-    // Re-expand via floating Controls button
-    const expandBtn = root.querySelector<HTMLButtonElement>('.hud-collapsed-bar [data-action="toggle-hud"]')!;
+    // Re-expand via separate bottom floating Controls pill (keeps top collapsed bar uncluttered on portrait phones)
+    const collapsedControls = root.querySelector<HTMLElement>('.hud-collapsed-controls')!;
+    expect(collapsedControls).toBeInstanceOf(HTMLElement);
+    expect(collapsedControls.hidden).toBe(false);
+    const controlsXrEv = new Event('beforexrselect', { bubbles: true, cancelable: true });
+    collapsedControls.dispatchEvent(controlsXrEv);
+    expect(controlsXrEv.defaultPrevented).toBe(true);
+
+    const expandBtn = collapsedControls.querySelector<HTMLButtonElement>('[data-action="toggle-hud"]')!;
     expandBtn.click();
     expect(store.getState().hudCollapsed).toBe(false);
     expect(bottomDock.hidden).toBe(false);
+    expect(collapsedControls.hidden).toBe(true);
 
     // Camera presets visible in 3D Preview and clickable
     const cameraBar = root.querySelector<HTMLElement>('.hud-camera-bar')!;
@@ -192,6 +200,24 @@ describe('HUD controls and XSS-safe DOM updates', () => {
     // Escape closes 3D View
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(store.getState().arOverviewOpen).toBe(false);
+
+    hud.destroy();
+  });
+
+  it('hides the AR scanning banner when 3D View is opened before placement', () => {
+    const store = createVisualizerStore();
+    const root = document.createElement('div');
+    const hud = createHud(root, store, makeActions());
+
+    store.setArSessionState(true, 'scanning');
+    const scanBanner = root.querySelector<HTMLElement>('.hud-scan-banner')!;
+    expect(scanBanner.hidden).toBe(false);
+
+    store.setArOverviewOpen(true);
+    expect(scanBanner.hidden).toBe(true);
+
+    store.setArOverviewOpen(false);
+    expect(scanBanner.hidden).toBe(false);
 
     hud.destroy();
   });

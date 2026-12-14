@@ -300,6 +300,9 @@ export function createArOverviewController(options: ArOverviewOptions): ArOvervi
 
     if (renderer) {
       renderer.dispose();
+      if (typeof renderer.forceContextLoss === 'function') {
+        renderer.forceContextLoss();
+      }
       renderer = null;
     }
 

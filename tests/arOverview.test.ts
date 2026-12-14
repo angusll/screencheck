@@ -6,12 +6,14 @@ import { createVisualizerStore } from '../src/state/store';
 function makeStubRenderer(): {
   renderer: THREE.WebGLRenderer;
   disposeSpy: ReturnType<typeof vi.fn>;
+  forceContextLossSpy: ReturnType<typeof vi.fn>;
   renderSpy: ReturnType<typeof vi.fn>;
   setSizeSpy: ReturnType<typeof vi.fn>;
   domElement: HTMLCanvasElement;
 } {
   const domElement = document.createElement('canvas');
   const disposeSpy = vi.fn();
+  const forceContextLossSpy = vi.fn();
   const renderSpy = vi.fn();
   const setSizeSpy = vi.fn();
   const renderer = {
@@ -21,10 +23,11 @@ function makeStubRenderer(): {
     setClearColor: vi.fn(),
     render: renderSpy,
     dispose: disposeSpy,
+    forceContextLoss: forceContextLossSpy,
     toneMapping: THREE.NoToneMapping,
     toneMappingExposure: 1,
   } as unknown as THREE.WebGLRenderer;
-  return { renderer, disposeSpy, renderSpy, setSizeSpy, domElement };
+  return { renderer, disposeSpy, forceContextLossSpy, renderSpy, setSizeSpy, domElement };
 }
 
 describe('ArOverviewController', () => {
@@ -64,12 +67,13 @@ describe('ArOverviewController', () => {
     ctrl.sync(store.getState());
     expect(ctrl.isOpen()).toBe(true);
 
-    // Close disposes renderer and clears canvas
+    // Close disposes renderer, releases WebGL context, and clears canvas
     ctrl.close();
     expect(ctrl.isOpen()).toBe(false);
     expect(container.hidden).toBe(true);
     expect(container.childElementCount).toBe(0);
     expect(stubs[0].disposeSpy).toHaveBeenCalledTimes(1);
+    expect(stubs[0].forceContextLossSpy).toHaveBeenCalledTimes(1);
 
     // Reopening works cleanly with a fresh renderer
     ctrl.open(store.getState());
@@ -77,6 +81,7 @@ describe('ArOverviewController', () => {
     expect(ctrl.isOpen()).toBe(true);
     ctrl.dispose();
     expect(stubs[1].disposeSpy).toHaveBeenCalledTimes(1);
+    expect(stubs[1].forceContextLossSpy).toHaveBeenCalledTimes(1);
   });
 
   it('absorbs beforexrselect and pointerdown on the overlay container so touches never leak to AR', () => {
