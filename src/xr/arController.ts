@@ -104,11 +104,13 @@ export function createArSessionController(options: {
   scene.add(reticle);
 
   let activeSession: XRSession | null = null;
+  let isStarting = false;
   let hitTestSource: XRHitTestSource | null = null;
   let isPlaced = false;
   let hasReceivedHit = false;
   let scanStartMs = 0;
   let isDraggingOnPlane = false;
+  let lastReportedDistCm = -1;
 
   const lastViewerPos = new THREE.Vector3(0, 1.15, 0);
   const lastViewerQuat = new THREE.Quaternion();
@@ -132,6 +134,7 @@ export function createArSessionController(options: {
     anchorGroup.visible = true;
     reticle.visible = false;
     isPlaced = true;
+    lastReportedDistCm = -1;
     store.setArSessionState(true, 'placed');
   }
 
@@ -142,13 +145,12 @@ export function createArSessionController(options: {
     }
   }
 
-  function onPointerDown(event: PointerEvent): void {
+  function onSessionSelectStart(): void {
     if (!activeSession || !isPlaced) return;
-    if (event.target !== overlayRoot) return;
     isDraggingOnPlane = true;
   }
 
-  function onPointerUp(): void {
+  function onSessionSelectEnd(): void {
     isDraggingOnPlane = false;
   }
 
@@ -163,12 +165,15 @@ export function createArSessionController(options: {
     }
     if (activeSession) {
       activeSession.removeEventListener('select', onSessionSelect);
+      activeSession.removeEventListener('selectstart', onSessionSelectStart);
+      activeSession.removeEventListener('selectend', onSessionSelectEnd);
       activeSession.removeEventListener('end', onSessionEnd);
       activeSession = null;
     }
     isPlaced = false;
     hasReceivedHit = false;
     isDraggingOnPlane = false;
+    lastReportedDistCm = -1;
     reticle.visible = false;
 
     // Restore anchor to origin for 3D virtual desk preview
@@ -177,10 +182,6 @@ export function createArSessionController(options: {
     anchorGroup.visible = true;
     store.setArSessionState(false, 'ready');
   }
-
-  overlayRoot.addEventListener('pointerdown', onPointerDown);
-  window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', onPointerUp);
 
   async function detectSupport(): Promise<'ready' | 'unsupported' | 'insecure-context'> {
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
@@ -203,42 +204,70 @@ export function createArSessionController(options: {
   }
 
   async function startSession(): Promise<void> {
-    if (activeSession) return;
+    if (activeSession || isStarting) return;
     if (typeof navigator === 'undefined' || !navigator.xr) {
       store.setArSessionState(false, 'unsupported');
       return;
     }
 
-    const sessionInit: XRSessionInit = {
-      requiredFeatures: ['local'],
-      optionalFeatures: ['hit-test', 'dom-overlay'],
-      domOverlay: { root: overlayRoot },
-    };
-
-    const session = await navigator.xr.requestSession('immersive-ar', sessionInit);
-    activeSession = session;
-    isPlaced = false;
-    hasReceivedHit = false;
-    scanStartMs = performance.now();
-    anchorGroup.visible = false;
-    reticle.visible = false;
-
-    session.addEventListener('select', onSessionSelect);
-    session.addEventListener('end', onSessionEnd);
-
-    renderer.xr.setReferenceSpaceType('local');
-    await renderer.xr.setSession(session);
-
+    isStarting = true;
+    let session: XRSession | null = null;
     try {
-      const viewerSpace = await session.requestReferenceSpace('viewer');
-      if (typeof session.requestHitTestSource === 'function') {
-        hitTestSource = (await session.requestHitTestSource({ space: viewerSpace })) ?? null;
-      }
-    } catch {
-      hitTestSource = null;
-    }
+      const sessionInit: XRSessionInit = {
+        requiredFeatures: ['local'],
+        optionalFeatures: ['hit-test', 'dom-overlay'],
+        domOverlay: { root: overlayRoot },
+      };
 
-    store.setArSessionState(true, 'scanning');
+      session = await navigator.xr.requestSession('immersive-ar', sessionInit);
+      activeSession = session;
+      isPlaced = false;
+      hasReceivedHit = false;
+      isDraggingOnPlane = false;
+      lastReportedDistCm = -1;
+      scanStartMs = performance.now();
+      anchorGroup.visible = false;
+      reticle.visible = false;
+
+      session.addEventListener('select', onSessionSelect);
+      session.addEventListener('selectstart', onSessionSelectStart);
+      session.addEventListener('selectend', onSessionSelectEnd);
+      session.addEventListener('end', onSessionEnd);
+
+      renderer.xr.setReferenceSpaceType('local');
+      await renderer.xr.setSession(session);
+
+      try {
+        const viewerSpace = await session.requestReferenceSpace('viewer');
+        if (typeof session.requestHitTestSource === 'function') {
+          hitTestSource = (await session.requestHitTestSource({ space: viewerSpace })) ?? null;
+        }
+      } catch {
+        hitTestSource = null;
+      }
+
+      store.setArSessionState(true, 'scanning');
+    } catch (error) {
+      if (session) {
+        session.removeEventListener('select', onSessionSelect);
+        session.removeEventListener('selectstart', onSessionSelectStart);
+        session.removeEventListener('selectend', onSessionSelectEnd);
+        session.removeEventListener('end', onSessionEnd);
+        await session.end().catch(() => {});
+      }
+      activeSession = null;
+      hitTestSource = null;
+      isPlaced = false;
+      isDraggingOnPlane = false;
+      lastReportedDistCm = -1;
+      reticle.visible = false;
+      anchorGroup.position.set(0, 0, 0);
+      anchorGroup.rotation.set(0, 0, 0);
+      anchorGroup.visible = true;
+      throw error;
+    } finally {
+      isStarting = false;
+    }
   }
 
   async function endSession(): Promise<void> {
@@ -256,6 +285,7 @@ export function createArSessionController(options: {
     anchorGroup.visible = true;
     reticle.visible = false;
     isPlaced = true;
+    lastReportedDistCm = -1;
     store.setArSessionState(true, 'placed');
     return true;
   }
@@ -264,6 +294,7 @@ export function createArSessionController(options: {
     isPlaced = false;
     hasReceivedHit = false;
     isDraggingOnPlane = false;
+    lastReportedDistCm = -1;
     scanStartMs = performance.now();
     reticle.visible = false;
     if (activeSession) {
@@ -328,7 +359,12 @@ export function createArSessionController(options: {
         anchorGroup.position.y + screenCenterOffsetY,
         anchorGroup.position.z,
       );
-      store.setViewerDistanceM(lastViewerPos.distanceTo(screenCenterWorld));
+      const distM = lastViewerPos.distanceTo(screenCenterWorld);
+      const distCm = Math.round(distM * 100);
+      if (distCm !== lastReportedDistCm) {
+        lastReportedDistCm = distCm;
+        store.setViewerDistanceM(distM);
+      }
     }
   }
 
@@ -343,9 +379,6 @@ export function createArSessionController(options: {
       return anchorGroup;
     },
     dispose(): void {
-      overlayRoot.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
       if (activeSession) {
         void activeSession.end().catch(() => {});
       }

@@ -60,18 +60,28 @@ describe('monitorMesh procedural 1:1 builder', () => {
 
     const geomSpy = vi.fn();
     const matSpy = vi.fn();
+    const texSpy = vi.fn();
+    const lineGeomSpy = vi.fn();
     monitor.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose = geomSpy;
         if (!Array.isArray(obj.material)) {
           obj.material.dispose = matSpy;
+          const stdMat = obj.material as THREE.MeshStandardMaterial;
+          if (stdMat.map) {
+            stdMat.map.dispose = texSpy;
+          }
         }
+      } else if (obj instanceof THREE.LineLoop) {
+        obj.geometry.dispose = lineGeomSpy;
       }
     });
 
     disposeObject3D(monitor);
     expect(geomSpy).toHaveBeenCalled();
     expect(matSpy).toHaveBeenCalled();
+    expect(texSpy).toHaveBeenCalled();
+    expect(lineGeomSpy).toHaveBeenCalled();
     expect(getScreenCenterLocalY(computeMonitorMetrics(spec, 'flat', 'stand'), 0.12)).toBeCloseTo(
       0.12 + computeMonitorMetrics(spec, 'flat', 'stand').outerHeightM / 2,
       4,

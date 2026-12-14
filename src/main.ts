@@ -1,4 +1,3 @@
-import './styles.css';
 import * as THREE from 'three';
 import { computeMonitorMetrics } from './domain/monitors';
 import { createDeskPreviewController } from './scene/deskPreview';

@@ -24,6 +24,9 @@ function stopArPassthrough(node: HTMLElement): void {
   node.addEventListener('pointerdown', stop);
   node.addEventListener('pointerup', stop);
   node.addEventListener('click', stop);
+  node.addEventListener('beforexrselect', (event: Event) => {
+    event.preventDefault();
+  });
 }
 
 export function createHud(
