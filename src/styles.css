@@ -349,3 +349,75 @@ body {
 [hidden] {
   display: none !important;
 }
+
+@media (orientation: landscape) and (max-height: 560px) {
+  #hud-root {
+    padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+
+  .hud-top-bar {
+    flex-wrap: nowrap;
+    padding: 5px 10px;
+    gap: 8px;
+  }
+
+  .hud-title {
+    font-size: 0.8rem;
+  }
+
+  .hud-dims,
+  .hud-ergo {
+    font-size: 0.7rem;
+  }
+
+  .hud-bottom-dock {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .hud-sliders-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hud-slider-label {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.7rem;
+  }
+
+  .hud-slider-label input[type='range'] {
+    min-height: 22px;
+  }
+
+  .hud-toggles-row {
+    gap: 6px;
+  }
+
+  .hud-btn,
+  .hud-pill {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    border-radius: 10px;
+  }
+
+  .hud-btn--icon {
+    min-width: 34px;
+  }
+
+  .hud-scan-banner {
+    padding: 6px 10px;
+    gap: 4px;
+    flex-direction: row;
+    justify-content: space-between;
+    max-width: 640px;
+  }
+
+  .hud-scan-text {
+    font-size: 0.75rem;
+    text-align: left;
+  }
+}
