@@ -36,6 +36,7 @@ describe('VisualizerStore', () => {
       curvature: 'flat',
       mountMode: 'stand',
       screenBottomHeightM: 0.12,
+      depthOffsetM: 0,
     });
     expect(store.getState().spec.id).toBe('34-21x9');
     expect(store.getState().curvature).toBe('1800R');
@@ -58,5 +59,33 @@ describe('VisualizerStore', () => {
     expect(store.getState().curvature).toBe('1000R');
     store.cycleCurvature();
     expect(store.getState().curvature).toBe('flat');
+  });
+
+  it('tracks desk depth, calibration stage, and freezes depthOffsetM inside ghost snapshot', () => {
+    const store = createVisualizerStore();
+    expect(store.getState().deskDepthM).toBe(0.7);
+    expect(store.getState().deskCalibrated).toBe(false);
+    expect(store.getState().depthOffsetM).toBe(0);
+    expect(store.getState().calibrationStage).toBe('idle');
+
+    store.setDeskDepthM(0.62, true);
+    store.setDepthOffsetM(0.14);
+    store.togglePinGhost();
+
+    expect(store.getState().deskDepthM).toBeCloseTo(0.62, 4);
+    expect(store.getState().deskCalibrated).toBe(true);
+    expect(store.getState().ghost?.depthOffsetM).toBeCloseTo(0.14, 4);
+
+    store.setDepthOffsetM(0.02);
+    store.toggleMountMode();
+    expect(store.getState().ghost?.depthOffsetM).toBeCloseTo(0.14, 4);
+    expect(store.getState().ghost?.mountMode).toBe('stand');
+
+    store.setCalibrationState('pick-back', 0.58);
+    expect(store.getState().calibrationStage).toBe('pick-back');
+    expect(store.getState().liveMeasureDistanceM).toBeCloseTo(0.58, 4);
+
+    store.resetTransform();
+    expect(store.getState().depthOffsetM).toBe(0);
   });
 });

@@ -55,6 +55,7 @@ describe('monitorMesh procedural 1:1 builder', () => {
       curvature: 'flat',
       mountMode: 'stand',
       screenBottomHeightM: 0.12,
+      depthOffsetM: 0,
     });
     expect(ghost.children.length).toBeGreaterThan(0);
 

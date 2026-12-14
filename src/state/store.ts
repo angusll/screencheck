@@ -1,9 +1,12 @@
 import {
   CURVATURE_SEQUENCE,
+  DEFAULT_DESK_DEPTH_M,
   MONITOR_PRESETS,
   type CurvatureKey,
   type MonitorSpec,
   type MountMode,
+  clampDepthOffsetMeters,
+  clampDeskDepthMeters,
   clampHeightMeters,
   clampYawDegrees,
   sanitizeCustomSpec,
@@ -17,11 +20,14 @@ export type ArStatus =
   | 'scanning-slow'
   | 'placed';
 
+export type CalibrationStage = 'idle' | 'pick-front' | 'pick-back';
+
 export interface GhostSnapshot {
   readonly spec: MonitorSpec;
   readonly curvature: CurvatureKey;
   readonly mountMode: MountMode;
   readonly screenBottomHeightM: number;
+  readonly depthOffsetM: number;
 }
 
 export interface VisualizerState {
@@ -30,6 +36,11 @@ export interface VisualizerState {
   readonly mountMode: MountMode;
   readonly screenBottomHeightM: number;
   readonly yawDeg: number;
+  readonly deskDepthM: number;
+  readonly deskCalibrated: boolean;
+  readonly depthOffsetM: number;
+  readonly calibrationStage: CalibrationStage;
+  readonly liveMeasureDistanceM: number | null;
   readonly ghost: GhostSnapshot | null;
   readonly arStatus: ArStatus;
   readonly isArActive: boolean;
@@ -48,6 +59,9 @@ export interface VisualizerStore {
   togglePinGhost(): void;
   setScreenBottomHeightM(heightM: unknown): void;
   setYawDeg(yawDeg: unknown): void;
+  setDeskDepthM(depthM: unknown, calibrated?: boolean): void;
+  setDepthOffsetM(offsetM: unknown): void;
+  setCalibrationState(stage: CalibrationStage, liveDistanceM?: number | null): void;
   setArSessionState(isArActive: boolean, arStatus: ArStatus): void;
   setViewerDistanceM(distanceM: number | null): void;
   setHelpModalOpen(open: boolean): void;
@@ -67,6 +81,11 @@ export function createVisualizerStore(): VisualizerStore {
     mountMode: 'stand',
     screenBottomHeightM: DEFAULT_SCREEN_BOTTOM_HEIGHT_M,
     yawDeg: 0,
+    deskDepthM: DEFAULT_DESK_DEPTH_M,
+    deskCalibrated: false,
+    depthOffsetM: 0,
+    calibrationStage: 'idle',
+    liveMeasureDistanceM: null,
     ghost: null,
     arStatus: 'unsupported',
     isArActive: false,
@@ -136,6 +155,7 @@ export function createVisualizerStore(): VisualizerStore {
         curvature: state.curvature,
         mountMode: state.mountMode,
         screenBottomHeightM: state.screenBottomHeightM,
+        depthOffsetM: state.depthOffsetM,
       });
       update({ ghost: snapshot });
     },
@@ -146,6 +166,35 @@ export function createVisualizerStore(): VisualizerStore {
 
     setYawDeg(yawDeg: unknown): void {
       update({ yawDeg: clampYawDegrees(yawDeg) });
+    },
+
+    setDeskDepthM(depthM: unknown, calibrated?: boolean): void {
+      const patch: Partial<VisualizerState> = {
+        deskDepthM: clampDeskDepthMeters(depthM),
+      };
+      if (calibrated !== undefined) {
+        update({ ...patch, deskCalibrated: Boolean(calibrated) });
+        return;
+      }
+      update(patch);
+    },
+
+    setDepthOffsetM(offsetM: unknown): void {
+      update({ depthOffsetM: clampDepthOffsetMeters(offsetM) });
+    },
+
+    setCalibrationState(
+      stage: CalibrationStage,
+      liveDistanceM: number | null = null,
+    ): void {
+      const sanitizedDist =
+        liveDistanceM !== null && Number.isFinite(liveDistanceM) && liveDistanceM >= 0
+          ? liveDistanceM
+          : null;
+      update({
+        calibrationStage: stage,
+        liveMeasureDistanceM: stage === 'pick-back' ? sanitizedDist : null,
+      });
     },
 
     setArSessionState(isArActive: boolean, arStatus: ArStatus): void {
@@ -172,6 +221,7 @@ export function createVisualizerStore(): VisualizerStore {
       update({
         screenBottomHeightM: DEFAULT_SCREEN_BOTTOM_HEIGHT_M,
         yawDeg: 0,
+        depthOffsetM: 0,
       });
     },
   };
