@@ -469,8 +469,7 @@ export function createArSessionController(options: {
       placement.maxForwardOffsetM,
       Math.max(0, state.depthOffsetM + dy * DRAG_METERS_PER_PX),
     );
-    store.setLateralOffsetM(nextLateral);
-    store.setDepthOffsetM(nextDepth);
+    store.setMonitorOffsets(nextLateral, nextDepth);
   }
 
   function onViewportPointerUp(): void {

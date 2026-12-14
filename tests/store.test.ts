@@ -93,5 +93,13 @@ describe('VisualizerStore', () => {
     store.resetTransform();
     expect(store.getState().depthOffsetM).toBe(0);
     expect(store.getState().lateralOffsetM).toBe(0);
+
+    const listener = vi.fn();
+    const unsub = store.subscribe(listener);
+    store.setMonitorOffsets(0.15, 0.12);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getState().lateralOffsetM).toBeCloseTo(0.15, 4);
+    expect(store.getState().depthOffsetM).toBeCloseTo(0.12, 4);
+    unsub();
   });
 });

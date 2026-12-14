@@ -66,6 +66,7 @@ export interface VisualizerStore {
   setDeskDepthM(depthM: unknown, calibrated?: boolean): void;
   setDepthOffsetM(offsetM: unknown): void;
   setLateralOffsetM(offsetM: unknown): void;
+  setMonitorOffsets(lateralOffsetM: unknown, depthOffsetM: unknown): void;
   setCalibrationState(
     stage: CalibrationStage,
     liveDistanceM?: number | null,
@@ -197,6 +198,13 @@ export function createVisualizerStore(): VisualizerStore {
 
     setLateralOffsetM(offsetM: unknown): void {
       update({ lateralOffsetM: clampLateralOffsetMeters(offsetM) });
+    },
+
+    setMonitorOffsets(lateralOffsetM: unknown, depthOffsetM: unknown): void {
+      update({
+        lateralOffsetM: clampLateralOffsetMeters(lateralOffsetM),
+        depthOffsetM: clampDepthOffsetMeters(depthOffsetM),
+      });
     },
 
     setCalibrationState(

@@ -63,7 +63,13 @@ function bootstrap(): void {
   let lastMonitorKey = '';
   let lastGhostKey = '';
   let currentScreenCenterLocalY = 0.3;
-  let currentMonitorLocalZ = 0;
+  let targetMonitorX = 0;
+  let targetMonitorZ = 0;
+  let targetMonitorYawRad = 0;
+  let smoothedMonitorX = 0;
+  let smoothedMonitorZ = 0;
+  let smoothedMonitorYawRad = 0;
+  let hasInitializedPose = false;
 
   function computeMonitorLocalZ(
     state: VisualizerState,
@@ -105,15 +111,25 @@ function bootstrap(): void {
       lastMonitorKey = monitorKey;
     }
     const yawRad = THREE.MathUtils.degToRad(state.yawDeg);
-    currentMonitorLocalZ = computeMonitorLocalZ(
+    targetMonitorX = state.lateralOffsetM;
+    targetMonitorZ = computeMonitorLocalZ(
       state,
       activePlacement.screenZFromBackEdgeM,
       activePlacement.clampedDepthOffsetM,
     );
+    targetMonitorYawRad = yawRad;
+
+    if (!hasInitializedPose) {
+      smoothedMonitorX = targetMonitorX;
+      smoothedMonitorZ = targetMonitorZ;
+      smoothedMonitorYawRad = targetMonitorYawRad;
+      hasInitializedPose = true;
+    }
+
     if (activeMonitorGroup) {
-      activeMonitorGroup.position.x = state.lateralOffsetM;
-      activeMonitorGroup.position.z = currentMonitorLocalZ;
-      activeMonitorGroup.rotation.y = yawRad;
+      activeMonitorGroup.position.x = smoothedMonitorX;
+      activeMonitorGroup.position.z = smoothedMonitorZ;
+      activeMonitorGroup.rotation.y = smoothedMonitorYawRad;
     }
 
     const ghostKey = state.ghost
@@ -197,22 +213,53 @@ function bootstrap(): void {
   });
 
   let lastPreviewDistCm = -1;
+  let lastFrameMs = 0;
+  const SMOOTH_SPEED = 16;
 
   renderer.setAnimationLoop((timestamp: number, frame: XRFrame | undefined) => {
+    const dtSec =
+      lastFrameMs > 0 && timestamp > lastFrameMs
+        ? Math.min(0.05, (timestamp - lastFrameMs) / 1000)
+        : 1 / 60;
+    lastFrameMs = timestamp;
+    const alpha = 1 - Math.exp(-SMOOTH_SPEED * dtSec);
+
+    smoothedMonitorX =
+      Math.abs(targetMonitorX - smoothedMonitorX) < 1e-4
+        ? targetMonitorX
+        : smoothedMonitorX + (targetMonitorX - smoothedMonitorX) * alpha;
+    smoothedMonitorZ =
+      Math.abs(targetMonitorZ - smoothedMonitorZ) < 1e-4
+        ? targetMonitorZ
+        : smoothedMonitorZ + (targetMonitorZ - smoothedMonitorZ) * alpha;
+    smoothedMonitorYawRad =
+      Math.abs(targetMonitorYawRad - smoothedMonitorYawRad) < 1e-4
+        ? targetMonitorYawRad
+        : smoothedMonitorYawRad + (targetMonitorYawRad - smoothedMonitorYawRad) * alpha;
+
+    if (activeMonitorGroup) {
+      activeMonitorGroup.position.x = smoothedMonitorX;
+      activeMonitorGroup.position.z = smoothedMonitorZ;
+      activeMonitorGroup.rotation.y = smoothedMonitorYawRad;
+    }
+    if (ghostMonitorGroup) {
+      ghostMonitorGroup.rotation.y = smoothedMonitorYawRad;
+    }
+
     const state = store.getState();
     if (state.isArActive) {
       arController.handleFrame(
         timestamp,
         frame,
         currentScreenCenterLocalY,
-        currentMonitorLocalZ,
-        state.lateralOffsetM,
+        smoothedMonitorZ,
+        smoothedMonitorX,
       );
     } else {
       const distM = deskPreview.updateAndMeasureDistance(
         arController.getAnchorGroup().position,
         currentScreenCenterLocalY,
-        currentMonitorLocalZ,
+        smoothedMonitorZ,
       );
       const distCm = Math.round(distM * 100);
       if (distCm !== lastPreviewDistCm) {
