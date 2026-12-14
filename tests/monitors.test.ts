@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   MONITOR_PRESETS,
+  clampDepthOffsetMeters,
+  clampDeskDepthMeters,
   clampHeightMeters,
   clampYawDegrees,
+  computeDeskPlacementMetrics,
   computeHorizontalFovDeg,
   computeMonitorMetrics,
   sanitizeCustomSpec,
@@ -61,5 +64,33 @@ describe('monitors domain math', () => {
     expect(Number.isFinite(closeFov)).toBe(true);
     expect(closeFov).toBeLessThan(180);
     expect(computeHorizontalFovDeg(curved49, 0)).toBe(0);
+  });
+
+  it('computes back-edge clearance and front desk space so Stand shifts screen forward vs Arm', () => {
+    const preset34 = MONITOR_PRESETS.find((p) => p.id === '34-21x9')!;
+    const standMetrics = computeMonitorMetrics(preset34, '1800R', 'stand');
+    const armMetrics = computeMonitorMetrics(preset34, '1800R', 'arm');
+
+    const standPlacement = computeDeskPlacementMetrics(standMetrics, 'stand', 0.7, 0);
+    const armPlacement = computeDeskPlacementMetrics(armMetrics, 'arm', 0.7, 0);
+
+    expect(armPlacement.backClearanceM).toBeCloseTo(0.06, 4);
+    expect(standPlacement.backClearanceM).toBeGreaterThan(armPlacement.backClearanceM + 0.1);
+    expect(standPlacement.screenZFromBackEdgeM).toBeGreaterThan(armPlacement.screenZFromBackEdgeM);
+    expect(armPlacement.frontSpaceM).toBeGreaterThan(standPlacement.frontSpaceM);
+  });
+
+  it('clamps desk depth, depth offset, and front space safely on shallow desks', () => {
+    expect(clampDeskDepthMeters(0.2)).toBe(0.4);
+    expect(clampDeskDepthMeters(2.0)).toBe(1.2);
+    expect(clampDeskDepthMeters(NaN)).toBe(0.7);
+    expect(clampDepthOffsetMeters(-0.1)).toBe(0);
+
+    const preset49 = MONITOR_PRESETS.find((p) => p.id === '49-32x9')!;
+    const stand49 = computeMonitorMetrics(preset49, '1000R', 'stand');
+    const shallow = computeDeskPlacementMetrics(stand49, 'stand', 0.4, 0.5);
+    expect(shallow.clampedDepthOffsetM).toBeCloseTo(shallow.maxForwardOffsetM, 4);
+    expect(shallow.frontSpaceM).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(shallow.frontSpaceM)).toBe(true);
   });
 });

@@ -25,6 +25,24 @@ export interface MonitorMetrics {
   readonly totalDepthM: number;
 }
 
+export interface DeskPlacementMetrics {
+  readonly backClearanceM: number;
+  readonly maxForwardOffsetM: number;
+  readonly clampedDepthOffsetM: number;
+  readonly screenZFromBackEdgeM: number;
+  readonly frontSpaceM: number;
+}
+
+export const DEFAULT_DESK_DEPTH_M = 0.7;
+export const MIN_DESK_DEPTH_M = 0.4;
+export const MAX_DESK_DEPTH_M = 1.2;
+export const ARM_BACK_CLEARANCE_M = 0.06;
+export const MIN_FRONT_MARGIN_M = 0.05;
+
+const MAX_DEPTH_OFFSET_M = 1.0;
+const STAND_FRONT_CLEARANCE_M = 0.03;
+const STAND_SPINE_REAR_OFFSET_M = 0.055;
+
 const INCHES_TO_METERS = 0.0254;
 const BEZEL_TOP_SIDE_M = 0.004;
 const BEZEL_BOTTOM_M = 0.014;
@@ -199,4 +217,55 @@ export function metersToCm(m: number): number {
 
 export function metersToInches(m: number): number {
   return m / INCHES_TO_METERS;
+}
+
+export function clampDeskDepthMeters(value: unknown): number {
+  const parsed = parseFiniteNumber(value);
+  if (parsed === null) return DEFAULT_DESK_DEPTH_M;
+  return clamp(parsed, MIN_DESK_DEPTH_M, MAX_DESK_DEPTH_M);
+}
+
+export function clampDepthOffsetMeters(value: unknown): number {
+  const parsed = parseFiniteNumber(value);
+  if (parsed === null) return 0;
+  return clamp(parsed, 0, MAX_DEPTH_OFFSET_M);
+}
+
+export function computeBackClearanceM(
+  metrics: MonitorMetrics,
+  mountMode: MountMode,
+): number {
+  if (mountMode === 'arm') {
+    return ARM_BACK_CLEARANCE_M;
+  }
+  return Math.max(
+    metrics.standDepthM - STAND_FRONT_CLEARANCE_M,
+    metrics.panelThicknessM + STAND_SPINE_REAR_OFFSET_M,
+  );
+}
+
+export function computeDeskPlacementMetrics(
+  metrics: MonitorMetrics,
+  mountMode: MountMode,
+  deskDepthM: number,
+  depthOffsetM: number,
+): DeskPlacementMetrics {
+  const safeDeskDepthM = clampDeskDepthMeters(deskDepthM);
+  const backClearanceM = computeBackClearanceM(metrics, mountMode);
+  const maxForwardOffsetM = Math.max(0, safeDeskDepthM - backClearanceM - MIN_FRONT_MARGIN_M);
+  const clampedDepthOffsetM = clamp(clampDepthOffsetMeters(depthOffsetM), 0, maxForwardOffsetM);
+  const screenZFromBackEdgeM = backClearanceM + clampedDepthOffsetM;
+  const frontExtentM =
+    mountMode === 'stand'
+      ? Math.max(STAND_FRONT_CLEARANCE_M, metrics.sagittaM)
+      : metrics.sagittaM;
+  const frontSpaceM = Math.max(0, safeDeskDepthM - screenZFromBackEdgeM - frontExtentM);
+
+  return {
+    backClearanceM,
+    maxForwardOffsetM,
+    clampedDepthOffsetM,
+    screenZFromBackEdgeM,
+    frontSpaceM,
+  };
 }
