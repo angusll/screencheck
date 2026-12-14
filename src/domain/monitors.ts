@@ -1,0 +1,202 @@
+export type AspectRatioKey = '16:9' | '16:10' | '21:9' | '32:9';
+export type CurvatureKey = 'flat' | '1800R' | '1500R' | '1000R';
+export type MountMode = 'stand' | 'arm';
+
+export interface MonitorSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly diagonalInches: number;
+  readonly aspect: AspectRatioKey;
+}
+
+export interface MonitorMetrics {
+  readonly activeWidthM: number;
+  readonly activeHeightM: number;
+  readonly outerWidthM: number;
+  readonly outerHeightM: number;
+  readonly chordWidthM: number;
+  readonly sagittaM: number;
+  readonly curvatureRadiusM: number | null;
+  readonly panelThicknessM: number;
+  readonly bezelTopSideM: number;
+  readonly bezelBottomM: number;
+  readonly standWidthM: number;
+  readonly standDepthM: number;
+  readonly totalDepthM: number;
+}
+
+const INCHES_TO_METERS = 0.0254;
+const BEZEL_TOP_SIDE_M = 0.004;
+const BEZEL_BOTTOM_M = 0.014;
+const PANEL_THICKNESS_M = 0.018;
+
+const DEFAULT_DIAGONAL_INCHES = 27;
+const MIN_DIAGONAL_INCHES = 15;
+const MAX_DIAGONAL_INCHES = 65;
+
+const DEFAULT_HEIGHT_M = 0.12;
+const MIN_HEIGHT_M = 0.05;
+const MAX_HEIGHT_M = 0.35;
+
+const MIN_YAW_DEG = -180;
+const MAX_YAW_DEG = 180;
+
+const ASPECT_RATIO_MAP: Readonly<Record<AspectRatioKey, readonly [number, number]>> =
+  Object.freeze({
+    '16:9': [16, 9],
+    '16:10': [16, 10],
+    '21:9': [21, 9],
+    '32:9': [32, 9],
+  });
+
+const CURVATURE_RADIUS_MAP: Readonly<Record<CurvatureKey, number | null>> =
+  Object.freeze({
+    flat: null,
+    '1800R': 1.8,
+    '1500R': 1.5,
+    '1000R': 1.0,
+  });
+
+export const CURVATURE_SEQUENCE: readonly CurvatureKey[] = Object.freeze([
+  'flat',
+  '1800R',
+  '1500R',
+  '1000R',
+]);
+
+export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
+  Object.freeze({ id: '24-16x9', label: '24" 16:9', diagonalInches: 24, aspect: '16:9' }),
+  Object.freeze({ id: '27-16x9', label: '27" 16:9', diagonalInches: 27, aspect: '16:9' }),
+  Object.freeze({ id: '32-16x9', label: '32" 16:9', diagonalInches: 32, aspect: '16:9' }),
+  Object.freeze({ id: '34-21x9', label: '34" 21:9', diagonalInches: 34, aspect: '21:9' }),
+  Object.freeze({ id: '38-21x9', label: '38" 21:9', diagonalInches: 38, aspect: '21:9' }),
+  Object.freeze({ id: '49-32x9', label: '49" 32:9', diagonalInches: 49, aspect: '32:9' }),
+]);
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function parseFiniteNumber(input: unknown): number | null {
+  if (typeof input === 'number') {
+    return Number.isFinite(input) ? input : null;
+  }
+  if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function isAspectRatioKey(value: unknown): value is AspectRatioKey {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ASPECT_RATIO_MAP, value);
+}
+
+export function sanitizeCustomSpec(
+  diagonalInput: unknown,
+  aspectInput: unknown,
+): MonitorSpec {
+  const parsedDiagonal = parseFiniteNumber(diagonalInput);
+  const clampedDiagonal =
+    parsedDiagonal === null
+      ? DEFAULT_DIAGONAL_INCHES
+      : Math.round(clamp(parsedDiagonal, MIN_DIAGONAL_INCHES, MAX_DIAGONAL_INCHES) * 10) / 10;
+
+  const aspect: AspectRatioKey = isAspectRatioKey(aspectInput) ? aspectInput : '16:9';
+
+  return {
+    id: 'custom',
+    label: `${clampedDiagonal}" ${aspect}`,
+    diagonalInches: clampedDiagonal,
+    aspect,
+  };
+}
+
+export function clampHeightMeters(value: unknown): number {
+  const parsed = parseFiniteNumber(value);
+  if (parsed === null) return DEFAULT_HEIGHT_M;
+  return clamp(parsed, MIN_HEIGHT_M, MAX_HEIGHT_M);
+}
+
+export function clampYawDegrees(value: unknown): number {
+  const parsed = parseFiniteNumber(value);
+  if (parsed === null) return 0;
+  return clamp(parsed, MIN_YAW_DEG, MAX_YAW_DEG);
+}
+
+export function computeMonitorMetrics(
+  spec: MonitorSpec,
+  curvature: CurvatureKey,
+  mountMode: MountMode,
+): MonitorMetrics {
+  const [aw, ah] = ASPECT_RATIO_MAP[spec.aspect] ?? ASPECT_RATIO_MAP['16:9'];
+  const diagMeters = spec.diagonalInches * INCHES_TO_METERS;
+  const aspectHypot = Math.hypot(aw, ah);
+
+  const activeWidthM = diagMeters * (aw / aspectHypot);
+  const activeHeightM = diagMeters * (ah / aspectHypot);
+  const outerWidthM = activeWidthM + 2 * BEZEL_TOP_SIDE_M;
+  const outerHeightM = activeHeightM + BEZEL_TOP_SIDE_M + BEZEL_BOTTOM_M;
+
+  const curvatureRadiusM = Object.prototype.hasOwnProperty.call(CURVATURE_RADIUS_MAP, curvature)
+    ? CURVATURE_RADIUS_MAP[curvature]
+    : null;
+
+  let chordWidthM = outerWidthM;
+  let sagittaM = 0;
+
+  if (curvatureRadiusM !== null) {
+    const theta = activeWidthM / curvatureRadiusM;
+    chordWidthM = 2 * curvatureRadiusM * Math.sin(theta / 2);
+    sagittaM = curvatureRadiusM * (1 - Math.cos(theta / 2));
+  }
+
+  const isStand = mountMode === 'stand';
+  const standWidthM = isStand ? clamp(activeWidthM * 0.42, 0.24, 0.44) : 0;
+  const standDepthM = isStand
+    ? clamp(0.2 + Math.max(0, spec.diagonalInches - 24) * 0.0032, 0.2, 0.28)
+    : 0;
+  const totalDepthM = Math.max(PANEL_THICKNESS_M, standDepthM) + sagittaM;
+
+  return {
+    activeWidthM,
+    activeHeightM,
+    outerWidthM,
+    outerHeightM,
+    chordWidthM,
+    sagittaM,
+    curvatureRadiusM,
+    panelThicknessM: PANEL_THICKNESS_M,
+    bezelTopSideM: BEZEL_TOP_SIDE_M,
+    bezelBottomM: BEZEL_BOTTOM_M,
+    standWidthM,
+    standDepthM,
+    totalDepthM,
+  };
+}
+
+export function computeHorizontalFovDeg(
+  metrics: MonitorMetrics,
+  distanceM: number,
+): number {
+  if (!Number.isFinite(distanceM) || distanceM <= 0) {
+    return 0;
+  }
+
+  if (metrics.curvatureRadiusM === null) {
+    return (2 * Math.atan(metrics.activeWidthM / (2 * distanceM)) * 180) / Math.PI;
+  }
+
+  const effectiveDistanceM = Math.max(0.05, distanceM - metrics.sagittaM);
+  return (2 * Math.atan(metrics.chordWidthM / (2 * effectiveDistanceM)) * 180) / Math.PI;
+}
+
+export function metersToCm(m: number): number {
+  return m * 100;
+}
+
+export function metersToInches(m: number): number {
+  return m / INCHES_TO_METERS;
+}
