@@ -1,0 +1,457 @@
+import {
+  type AspectRatioKey,
+  MONITOR_PRESETS,
+  computeHorizontalFovDeg,
+  computeMonitorMetrics,
+  metersToCm,
+  metersToInches,
+} from '../domain/monitors';
+import type { VisualizerState, VisualizerStore } from '../state/store';
+import { clearChildren, el } from './dom';
+
+export interface HudActions {
+  onToggleAr(): void;
+  onPlaceManualAhead(): void;
+  onReanchor(): void;
+}
+
+const ASPECT_OPTIONS: readonly AspectRatioKey[] = ['16:9', '16:10', '21:9', '32:9'];
+
+function stopArPassthrough(node: HTMLElement): void {
+  const stop = (event: Event): void => {
+    event.stopPropagation();
+  };
+  node.addEventListener('pointerdown', stop);
+  node.addEventListener('pointerup', stop);
+  node.addEventListener('click', stop);
+}
+
+export function createHud(
+  overlayRoot: HTMLElement,
+  store: VisualizerStore,
+  actions: HudActions,
+): { destroy(): void } {
+  clearChildren(overlayRoot);
+
+  // Top bar elements
+  const titleEl = el('div', { class: 'hud-title' });
+  const dimsEl = el('div', { class: 'hud-dims' });
+  const ergoEl = el('div', { class: 'hud-ergo' });
+  const ghostBadgeEl = el('div', { class: 'hud-ghost-badge' });
+  ghostBadgeEl.hidden = true;
+
+  const arBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'toggle-ar' },
+    ['Start AR'],
+  );
+  const reanchorBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'reanchor' },
+    ['Re-place'],
+  );
+  reanchorBtn.hidden = true;
+
+  const resetBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'reset-transform' },
+    ['Reset'],
+  );
+  const helpBtn = el(
+    'button',
+    {
+      type: 'button',
+      class: 'hud-btn hud-btn--icon',
+      'data-action': 'open-help',
+      'aria-label': 'Pixel 11 Pro AR setup help',
+    },
+    ['?'],
+  );
+
+  const topBar = el('header', { class: 'hud-panel hud-top-bar' }, [
+    el('div', { class: 'hud-readout' }, [titleEl, dimsEl, ergoEl, ghostBadgeEl]),
+    el('div', { class: 'hud-top-actions' }, [arBtn, reanchorBtn, resetBtn, helpBtn]),
+  ]);
+  stopArPassthrough(topBar);
+
+  // Center AR scanning prompt
+  const scanPromptText = el('p', { class: 'hud-scan-text' });
+  const manualAheadBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'place-ahead' },
+    ['Place 70 cm Ahead'],
+  );
+  manualAheadBtn.hidden = true;
+
+  const scanBanner = el('section', { class: 'hud-panel hud-scan-banner' }, [
+    scanPromptText,
+    manualAheadBtn,
+  ]);
+  scanBanner.hidden = true;
+  stopArPassthrough(scanBanner);
+
+  // Sliders (height & yaw)
+  const heightValueEl = el('span', { class: 'hud-slider-val' });
+  const heightInput = el('input', {
+    type: 'range',
+    min: '5',
+    max: '35',
+    step: '1',
+    value: '12',
+    'aria-label': 'Screen bottom height in centimeters',
+    'data-control': 'height',
+  });
+
+  const yawValueEl = el('span', { class: 'hud-slider-val' });
+  const yawInput = el('input', {
+    type: 'range',
+    min: '-180',
+    max: '180',
+    step: '1',
+    value: '0',
+    'aria-label': 'Monitor yaw rotation in degrees',
+    'data-control': 'yaw',
+  });
+
+  const slidersRow = el('div', { class: 'hud-sliders-row' }, [
+    el('label', { class: 'hud-slider-label' }, [
+      el('span', {}, ['Height ']),
+      heightValueEl,
+      heightInput,
+    ]),
+    el('label', { class: 'hud-slider-label' }, [
+      el('span', {}, ['Yaw ']),
+      yawValueEl,
+      yawInput,
+    ]),
+  ]);
+
+  // Mode toggle row
+  const ghostBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-ghost' },
+    ['Pin Ghost'],
+  );
+  const curveBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'cycle-curve' },
+    ['Curve: Flat'],
+  );
+  const mountBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-mount' },
+    ['Desk Stand'],
+  );
+  const customToggleBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-custom' },
+    ['Custom'],
+  );
+
+  const togglesRow = el('div', { class: 'hud-toggles-row' }, [
+    ghostBtn,
+    curveBtn,
+    mountBtn,
+    customToggleBtn,
+  ]);
+
+  // Preset pill strip
+  const presetButtons = new Map<string, HTMLButtonElement>();
+  const presetRow = el('div', { class: 'hud-preset-strip', role: 'group', 'aria-label': 'Monitor size presets' });
+  for (const preset of MONITOR_PRESETS) {
+    const btn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'hud-pill',
+        'data-preset-id': preset.id,
+      },
+      [preset.label],
+    );
+    btn.addEventListener('click', () => {
+      store.selectPreset(preset.id);
+    });
+    presetButtons.set(preset.id, btn);
+    presetRow.appendChild(btn);
+  }
+
+  // Custom spec popover
+  const diagInput = el('input', {
+    type: 'number',
+    min: '15',
+    max: '65',
+    step: '0.5',
+    value: '27',
+    class: 'hud-input',
+    'aria-label': 'Custom diagonal inches',
+    'data-control': 'custom-diagonal',
+  });
+  const aspectSelect = el(
+    'select',
+    {
+      class: 'hud-input',
+      'aria-label': 'Custom aspect ratio',
+      'data-control': 'custom-aspect',
+    },
+    ASPECT_OPTIONS.map((aspect) => el('option', { value: aspect }, [aspect])),
+  );
+  const customApplyBtn = el(
+    'button',
+    { type: 'submit', class: 'hud-btn hud-btn--primary', 'data-action': 'apply-custom' },
+    ['Apply'],
+  );
+  const customCancelBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'cancel-custom' },
+    ['Cancel'],
+  );
+  const customForm = el('form', { class: 'hud-custom-form' }, [
+    el('label', { class: 'hud-field' }, [el('span', {}, ['Diagonal (15"–65")']), diagInput]),
+    el('label', { class: 'hud-field' }, [el('span', {}, ['Aspect Ratio']), aspectSelect]),
+    el('div', { class: 'hud-custom-actions' }, [customApplyBtn, customCancelBtn]),
+  ]);
+  const customPopover = el('div', { class: 'hud-panel hud-custom-popover' }, [customForm]);
+  customPopover.hidden = true;
+  stopArPassthrough(customPopover);
+
+  const bottomDock = el('footer', { class: 'hud-panel hud-bottom-dock' }, [
+    slidersRow,
+    togglesRow,
+    presetRow,
+  ]);
+  stopArPassthrough(bottomDock);
+
+  // Pixel 11 Pro Setup Modal
+  const modalStatusNote = el('p', { class: 'hud-modal-note' });
+  const closeHelpBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'close-help' },
+    ['Close'],
+  );
+  const helpDialog = el(
+    'div',
+    {
+      class: 'hud-panel hud-modal-card',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'Pixel 11 Pro WebXR Setup',
+    },
+    [
+      el('h2', { class: 'hud-modal-title' }, ['Pixel 11 Pro AR Setup']),
+      modalStatusNote,
+      el('ol', { class: 'hud-modal-steps' }, [
+        el('li', {}, [
+          'Connect your Pixel 11 Pro over USB with USB Debugging enabled and run: ',
+          el('code', { class: 'hud-code' }, ['adb reverse tcp:5173 tcp:5173']),
+        ]),
+        el('li', {}, [
+          'Open ',
+          el('code', { class: 'hud-code' }, ['http://localhost:5173']),
+          ' in Android Chrome (treated as a Secure Context for WebXR & ARCore).',
+        ]),
+        el('li', {}, [
+          'Or run ',
+          el('code', { class: 'hud-code' }, ['npm run build']),
+          ' and deploy ',
+          el('code', { class: 'hud-code' }, ['dist/']),
+          ' to any HTTPS static host.',
+        ]),
+      ]),
+      el('div', { class: 'hud-modal-footer' }, [closeHelpBtn]),
+    ],
+  );
+  const helpModal = el('div', { class: 'hud-modal-backdrop' }, [helpDialog]);
+  helpModal.hidden = true;
+  stopArPassthrough(helpModal);
+
+  // Wire listeners
+  arBtn.addEventListener('click', () => {
+    const { arStatus } = store.getState();
+    if (arStatus === 'insecure-context') {
+      store.setHelpModalOpen(true);
+      return;
+    }
+    actions.onToggleAr();
+  });
+
+  reanchorBtn.addEventListener('click', () => {
+    actions.onReanchor();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    store.resetTransform();
+  });
+
+  helpBtn.addEventListener('click', () => {
+    store.setHelpModalOpen(true);
+  });
+
+  closeHelpBtn.addEventListener('click', () => {
+    store.setHelpModalOpen(false);
+  });
+
+  helpModal.addEventListener('click', (event) => {
+    if (event.target === helpModal) {
+      store.setHelpModalOpen(false);
+    }
+  });
+
+  manualAheadBtn.addEventListener('click', () => {
+    actions.onPlaceManualAhead();
+  });
+
+  heightInput.addEventListener('input', () => {
+    store.setScreenBottomHeightM(Number(heightInput.value) / 100);
+  });
+
+  yawInput.addEventListener('input', () => {
+    store.setYawDeg(Number(yawInput.value));
+  });
+
+  ghostBtn.addEventListener('click', () => {
+    store.togglePinGhost();
+  });
+
+  curveBtn.addEventListener('click', () => {
+    store.cycleCurvature();
+  });
+
+  mountBtn.addEventListener('click', () => {
+    store.toggleMountMode();
+  });
+
+  customToggleBtn.addEventListener('click', () => {
+    const open = !store.getState().customPopoverOpen;
+    if (open) {
+      diagInput.value = String(store.getState().spec.diagonalInches);
+      aspectSelect.value = store.getState().spec.aspect;
+    }
+    store.setCustomPopoverOpen(open);
+  });
+
+  customCancelBtn.addEventListener('click', () => {
+    store.setCustomPopoverOpen(false);
+  });
+
+  customForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    store.applyCustomSpec(diagInput.value, aspectSelect.value);
+  });
+
+  overlayRoot.appendChild(topBar);
+  overlayRoot.appendChild(scanBanner);
+  overlayRoot.appendChild(customPopover);
+  overlayRoot.appendChild(bottomDock);
+  overlayRoot.appendChild(helpModal);
+
+  function render(state: VisualizerState): void {
+    const metrics = computeMonitorMetrics(state.spec, state.curvature, state.mountMode);
+    const activeWCm = metersToCm(metrics.activeWidthM).toFixed(1);
+    const activeHCm = metersToCm(metrics.activeHeightM).toFixed(1);
+    const activeWIn = metersToInches(metrics.activeWidthM).toFixed(1);
+    const activeHIn = metersToInches(metrics.activeHeightM).toFixed(1);
+    const outerWCm = metersToCm(metrics.chordWidthM).toFixed(1);
+
+    titleEl.textContent = `${state.spec.label} · ${state.curvature === 'flat' ? 'Flat' : state.curvature} · ${state.mountMode === 'stand' ? 'Stand' : 'Arm'}`;
+    dimsEl.textContent = `Screen ${activeWCm} × ${activeHCm} cm (${activeWIn}" × ${activeHIn}") · Span ${outerWCm} cm`;
+
+    if (state.viewerDistanceM !== null) {
+      const distCm = Math.round(metersToCm(state.viewerDistanceM));
+      const distIn = metersToInches(state.viewerDistanceM).toFixed(1);
+      const fovDeg = computeHorizontalFovDeg(metrics, state.viewerDistanceM).toFixed(0);
+      ergoEl.textContent = `Dist ${distCm} cm (${distIn}") · FOV ${fovDeg}°`;
+    } else {
+      ergoEl.textContent = 'Dist -- · FOV --';
+    }
+
+    if (state.ghost !== null) {
+      ghostBadgeEl.hidden = false;
+      ghostBadgeEl.textContent = `Ghost: ${state.ghost.spec.label} (${state.ghost.curvature === 'flat' ? 'Flat' : state.ghost.curvature})`;
+    } else {
+      ghostBadgeEl.hidden = true;
+    }
+
+    // AR button state
+    if (state.isArActive) {
+      arBtn.textContent = 'Exit AR';
+      arBtn.disabled = false;
+    } else if (state.arStatus === 'ready') {
+      arBtn.textContent = 'Start AR';
+      arBtn.disabled = false;
+    } else if (state.arStatus === 'insecure-context') {
+      arBtn.textContent = 'AR Setup (HTTPS)';
+      arBtn.disabled = false;
+    } else {
+      arBtn.textContent = '3D Preview';
+      arBtn.disabled = true;
+    }
+
+    reanchorBtn.hidden = !(state.isArActive && state.arStatus === 'placed');
+
+    // AR scan banner & Place 70 cm Ahead button
+    const showScanBanner = state.isArActive && state.arStatus !== 'placed';
+    scanBanner.hidden = !showScanBanner;
+    manualAheadBtn.hidden = !showScanBanner;
+    if (state.arStatus === 'scanning-slow') {
+      scanPromptText.textContent =
+        'Glossy or dark desk? Tap below to place the monitor 70 cm ahead.';
+      manualAheadBtn.classList.add('hud-btn--accent');
+    } else {
+      scanPromptText.textContent =
+        'Aim at your desk until the ring appears, then tap to place.';
+      manualAheadBtn.classList.remove('hud-btn--accent');
+    }
+
+    // Sliders
+    const heightCm = Math.round(metersToCm(state.screenBottomHeightM));
+    heightInput.value = String(heightCm);
+    heightValueEl.textContent = `${heightCm} cm`;
+
+    const yawRounded = Math.round(state.yawDeg);
+    yawInput.value = String(yawRounded);
+    yawValueEl.textContent = `${yawRounded}°`;
+
+    // Mode buttons
+    ghostBtn.textContent = state.ghost ? 'Unpin Ghost' : 'Pin Ghost';
+    ghostBtn.classList.toggle('hud-btn--active', state.ghost !== null);
+
+    curveBtn.textContent = `Curve: ${state.curvature === 'flat' ? 'Flat' : state.curvature}`;
+    curveBtn.classList.toggle('hud-btn--active', state.curvature !== 'flat');
+
+    mountBtn.textContent = state.mountMode === 'stand' ? 'Desk Stand' : 'Floating Arm';
+    mountBtn.classList.toggle('hud-btn--active', state.mountMode === 'arm');
+
+    customToggleBtn.classList.toggle(
+      'hud-btn--active',
+      state.customPopoverOpen || state.spec.id === 'custom',
+    );
+    customPopover.hidden = !state.customPopoverOpen;
+
+    for (const [presetId, btn] of presetButtons.entries()) {
+      btn.classList.toggle('hud-pill--active', state.spec.id === presetId);
+    }
+
+    // Help modal
+    helpModal.hidden = !state.helpModalOpen;
+    if (state.arStatus === 'insecure-context') {
+      modalStatusNote.textContent =
+        'WebXR requires a Secure Context (https:// or http://localhost). Use USB port forwarding or HTTPS hosting below.';
+    } else if (state.arStatus === 'unsupported') {
+      modalStatusNote.textContent =
+        'WebXR AR is not available in this browser — showing the interactive 140 × 70 cm 3D Virtual Desk Preview.';
+    } else {
+      modalStatusNote.textContent =
+        'WebXR AR is ready. Tap Start AR to place true-to-scale monitors on your desk.';
+    }
+  }
+
+  render(store.getState());
+  const unsubscribe = store.subscribe(render);
+
+  return {
+    destroy(): void {
+      unsubscribe();
+      clearChildren(overlayRoot);
+    },
+  };
+}

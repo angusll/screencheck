@@ -1,0 +1,160 @@
+import './styles.css';
+import * as THREE from 'three';
+import { computeMonitorMetrics } from './domain/monitors';
+import { createDeskPreviewController } from './scene/deskPreview';
+import {
+  buildGhostGroup,
+  buildMonitorGroup,
+  disposeObject3D,
+  getScreenCenterLocalY,
+} from './scene/monitorMesh';
+import { type VisualizerState, createVisualizerStore } from './state/store';
+import { createHud } from './ui/hud';
+import { createArSessionController } from './xr/arController';
+
+function bootstrap(): void {
+  const canvasContainer = document.getElementById('canvas-container');
+  const hudRoot = document.getElementById('hud-root');
+  if (!canvasContainer || !hudRoot) {
+    return;
+  }
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(
+    55,
+    window.innerWidth / Math.max(1, window.innerHeight),
+    0.02,
+    30,
+  );
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.xr.enabled = true;
+  canvasContainer.appendChild(renderer.domElement);
+
+  // Neutral studio lighting that reads cleanly in both AR passthrough and 3D desk preview
+  const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.15);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+  keyLight.position.set(1.2, 2.2, 1.6);
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+  rimLight.position.set(-1.5, 1.4, -1.2);
+  scene.add(rimLight);
+
+  const store = createVisualizerStore();
+  const deskPreview = createDeskPreviewController(camera, renderer.domElement, scene);
+  const arController = createArSessionController({
+    renderer,
+    scene,
+    overlayRoot: hudRoot,
+    store,
+  });
+
+  // Child group under anchorGroup so user yawDeg composes cleanly with AR anchor yaw
+  const yawGroup = new THREE.Group();
+  yawGroup.name = 'monitor-yaw-container';
+  arController.getAnchorGroup().add(yawGroup);
+
+  let activeMonitorGroup: THREE.Group | null = null;
+  let ghostMonitorGroup: THREE.Group | null = null;
+  let lastMonitorKey = '';
+  let lastGhostKey = '';
+  let currentScreenCenterLocalY = 0.3;
+
+  function syncScene(state: VisualizerState): void {
+    const metrics = computeMonitorMetrics(state.spec, state.curvature, state.mountMode);
+    currentScreenCenterLocalY = getScreenCenterLocalY(metrics, state.screenBottomHeightM);
+
+    const monitorKey = `${state.spec.id}|${state.spec.label}|${state.curvature}|${state.mountMode}|${state.screenBottomHeightM}`;
+    if (monitorKey !== lastMonitorKey) {
+      if (activeMonitorGroup) {
+        yawGroup.remove(activeMonitorGroup);
+        disposeObject3D(activeMonitorGroup);
+      }
+      activeMonitorGroup = buildMonitorGroup({
+        spec: state.spec,
+        curvature: state.curvature,
+        mountMode: state.mountMode,
+        screenBottomHeightM: state.screenBottomHeightM,
+      });
+      yawGroup.add(activeMonitorGroup);
+      lastMonitorKey = monitorKey;
+    }
+
+    const ghostKey = state.ghost
+      ? `${state.ghost.spec.id}|${state.ghost.spec.label}|${state.ghost.curvature}|${state.ghost.mountMode}|${state.ghost.screenBottomHeightM}`
+      : '';
+    if (ghostKey !== lastGhostKey) {
+      if (ghostMonitorGroup) {
+        yawGroup.remove(ghostMonitorGroup);
+        disposeObject3D(ghostMonitorGroup);
+        ghostMonitorGroup = null;
+      }
+      if (state.ghost) {
+        ghostMonitorGroup = buildGhostGroup(state.ghost);
+        yawGroup.add(ghostMonitorGroup);
+      }
+      lastGhostKey = ghostKey;
+    }
+
+    yawGroup.rotation.y = THREE.MathUtils.degToRad(state.yawDeg);
+    deskPreview.setEnabled(!state.isArActive);
+  }
+
+  syncScene(store.getState());
+  store.subscribe(syncScene);
+
+  createHud(hudRoot, store, {
+    onToggleAr(): void {
+      if (store.getState().isArActive) {
+        void arController.endSession().catch(() => {
+          store.setArSessionState(false, 'ready');
+        });
+      } else {
+        void arController.startSession().catch(() => {
+          void arController.detectSupport();
+        });
+      }
+    },
+    onPlaceManualAhead(): void {
+      arController.placeManualAhead(0.7);
+    },
+    onReanchor(): void {
+      arController.resetToReticleScanning();
+    },
+  });
+
+  void arController.detectSupport();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  let lastPreviewDistCm = -1;
+
+  renderer.setAnimationLoop((timestamp: number, frame: XRFrame | undefined) => {
+    const state = store.getState();
+    if (state.isArActive) {
+      arController.handleFrame(timestamp, frame, currentScreenCenterLocalY);
+    } else {
+      const distM = deskPreview.updateAndMeasureDistance(
+        arController.getAnchorGroup().position,
+        currentScreenCenterLocalY,
+      );
+      const distCm = Math.round(distM * 100);
+      if (distCm !== lastPreviewDistCm) {
+        lastPreviewDistCm = distCm;
+        store.setViewerDistanceM(distM);
+      }
+    }
+    renderer.render(scene, camera);
+  });
+}
+
+bootstrap();
