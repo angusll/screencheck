@@ -73,16 +73,17 @@ function bootstrap(): void {
 
   function computeMonitorLocalZ(
     state: VisualizerState,
+    backClearanceM: number,
     screenZFromBackEdgeM: number,
-    clampedDepthOffsetM: number,
+    depthOffsetM: number,
   ): number {
     if (!state.isArActive) {
       return -state.deskDepthM / 2 + screenZFromBackEdgeM;
     }
     if (state.deskCalibrated) {
-      return screenZFromBackEdgeM;
+      return backClearanceM + depthOffsetM;
     }
-    return clampedDepthOffsetM;
+    return depthOffsetM;
   }
 
   function syncScene(state: VisualizerState): void {
@@ -114,8 +115,9 @@ function bootstrap(): void {
     targetMonitorX = state.lateralOffsetM;
     targetMonitorZ = computeMonitorLocalZ(
       state,
+      activePlacement.backClearanceM,
       activePlacement.screenZFromBackEdgeM,
-      activePlacement.clampedDepthOffsetM,
+      state.depthOffsetM,
     );
     targetMonitorYawRad = yawRad;
 
@@ -162,8 +164,9 @@ function bootstrap(): void {
       ghostMonitorGroup.position.x = state.ghost.lateralOffsetM;
       ghostMonitorGroup.position.z = computeMonitorLocalZ(
         state,
+        ghostPlacement.backClearanceM,
         ghostPlacement.screenZFromBackEdgeM,
-        ghostPlacement.clampedDepthOffsetM,
+        state.ghost.depthOffsetM,
       );
       ghostMonitorGroup.rotation.y = yawRad;
     }

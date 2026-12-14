@@ -55,6 +55,10 @@ body {
   gap: 8px;
 }
 
+#hud-root.ar-drag-active {
+  pointer-events: auto;
+}
+
 .hud-panel {
   pointer-events: auto;
   background: var(--hud-bg);

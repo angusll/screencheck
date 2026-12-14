@@ -85,9 +85,10 @@ describe('monitors domain math', () => {
     expect(clampDeskDepthMeters(0.2)).toBe(0.4);
     expect(clampDeskDepthMeters(2.0)).toBe(1.2);
     expect(clampDeskDepthMeters(NaN)).toBe(0.7);
-    expect(clampDepthOffsetMeters(-0.1)).toBe(0);
-    expect(clampLateralOffsetMeters(-2.5)).toBe(-1);
-    expect(clampLateralOffsetMeters(2.5)).toBe(1);
+    expect(clampDepthOffsetMeters(-2.5)).toBe(-1.5);
+    expect(clampDepthOffsetMeters(3.5)).toBe(2);
+    expect(clampLateralOffsetMeters(-4.5)).toBe(-3);
+    expect(clampLateralOffsetMeters(4.5)).toBe(3);
     expect(clampLateralOffsetMeters(NaN)).toBe(0);
 
     const preset49 = MONITOR_PRESETS.find((p) => p.id === '49-32x9')!;

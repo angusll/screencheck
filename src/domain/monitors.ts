@@ -39,8 +39,9 @@ export const MAX_DESK_DEPTH_M = 1.2;
 export const ARM_BACK_CLEARANCE_M = 0.06;
 export const MIN_FRONT_MARGIN_M = 0.05;
 
-const MAX_DEPTH_OFFSET_M = 1.0;
-const MAX_LATERAL_OFFSET_M = 1.0;
+const MIN_DEPTH_OFFSET_M = -1.5;
+const MAX_DEPTH_OFFSET_M = 2.0;
+const MAX_LATERAL_OFFSET_M = 3.0;
 const STAND_FRONT_CLEARANCE_M = 0.03;
 const STAND_SPINE_REAR_OFFSET_M = 0.055;
 
@@ -229,7 +230,7 @@ export function clampDeskDepthMeters(value: unknown): number {
 export function clampDepthOffsetMeters(value: unknown): number {
   const parsed = parseFiniteNumber(value);
   if (parsed === null) return 0;
-  return clamp(parsed, 0, MAX_DEPTH_OFFSET_M);
+  return clamp(parsed, MIN_DEPTH_OFFSET_M, MAX_DEPTH_OFFSET_M);
 }
 
 export function clampLateralOffsetMeters(value: unknown): number {

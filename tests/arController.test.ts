@@ -73,10 +73,11 @@ describe('arController & deskPreview', () => {
       const store = createVisualizerStore();
       const renderer = { xr: { enabled: true } } as unknown as THREE.WebGLRenderer;
       const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
       const ctrl = createArSessionController({
         renderer,
         scene,
-        overlayRoot: document.createElement('div'),
+        overlayRoot,
         store,
       });
       expect(await ctrl.detectSupport()).toBe('insecure-context');
@@ -110,10 +111,11 @@ describe('arController & deskPreview', () => {
       } as unknown as THREE.WebGLRenderer;
 
       const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
       const ctrl = createArSessionController({
         renderer,
         scene,
-        overlayRoot: document.createElement('div'),
+        overlayRoot,
         store,
       });
 
@@ -206,10 +208,11 @@ describe('arController & deskPreview', () => {
       } as unknown as THREE.WebGLRenderer;
 
       const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
       const ctrl = createArSessionController({
         renderer,
         scene,
-        overlayRoot: document.createElement('div'),
+        overlayRoot,
         store,
       });
 
@@ -263,10 +266,11 @@ describe('arController & deskPreview', () => {
         },
       } as unknown as THREE.WebGLRenderer;
       const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
       const ctrl = createArSessionController({
         renderer,
         scene,
-        overlayRoot: document.createElement('div'),
+        overlayRoot,
         store,
       });
 
@@ -345,10 +349,11 @@ describe('arController & deskPreview', () => {
         },
       } as unknown as THREE.WebGLRenderer;
       const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
       const ctrl = createArSessionController({
         renderer,
         scene,
-        overlayRoot: document.createElement('div'),
+        overlayRoot,
         store,
       });
 
@@ -459,10 +464,11 @@ describe('arController & deskPreview', () => {
         },
       } as unknown as THREE.WebGLRenderer;
       const scene = new THREE.Scene();
+      const overlayRoot = document.createElement('div');
       const ctrl = createArSessionController({
         renderer,
         scene,
-        overlayRoot: document.createElement('div'),
+        overlayRoot,
         store,
       });
 
@@ -495,16 +501,21 @@ describe('arController & deskPreview', () => {
       expect(store.getState().deskDepthM).toBeCloseTo(0.65, 2);
       expect(store.getState().arStatus).toBe('placed');
 
-      // Dragging on the AR viewport after calibration slides monitor left/right and forward/back
+      // When placed, beforexrselect on overlayRoot is prevented so WebXR never interrupts dragging
+      const xrSelectEv = new Event('beforexrselect', { bubbles: true, cancelable: true });
+      overlayRoot.dispatchEvent(xrSelectEv);
+      expect(xrSelectEv.defaultPrevented).toBe(true);
+
+      // Dragging on the AR viewport after calibration slides monitor freely (including negative depth)
       const down = new MouseEvent('pointerdown', { clientX: 100, clientY: 200, bubbles: true });
-      const move = new MouseEvent('pointermove', { clientX: 200, clientY: 250, bubbles: true });
-      const up = new MouseEvent('pointerup', { clientX: 200, clientY: 250, bubbles: true });
-      document.body.dispatchEvent(down);
+      const move = new MouseEvent('pointermove', { clientX: 200, clientY: 120, bubbles: true });
+      const up = new MouseEvent('pointerup', { clientX: 200, clientY: 120, bubbles: true });
+      overlayRoot.dispatchEvent(down);
       window.dispatchEvent(move);
       window.dispatchEvent(up);
 
       expect(store.getState().lateralOffsetM).toBeGreaterThan(0.1);
-      expect(store.getState().depthOffsetM).toBeGreaterThan(0.05);
+      expect(store.getState().depthOffsetM).toBeLessThan(-0.05);
     } finally {
       if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
       else delete (navigator as unknown as Record<string, unknown>).xr;
