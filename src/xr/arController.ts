@@ -235,6 +235,7 @@ export function createArSessionController(options: {
   const lastValidHitPos = new THREE.Vector3();
   const reticlePosition = new THREE.Vector3();
   const screenCenterWorld = new THREE.Vector3();
+  const lookDir = new THREE.Vector3();
 
   function clearDeskGuides(): void {
     if (deskGuidesGroup) {
@@ -286,6 +287,42 @@ export function createArSessionController(options: {
     store.setCalibrationState('pick-front', null);
   }
 
+  function computeFallbackCalibrationPoint(target: THREE.Vector3): void {
+    const deskY = frontEdgePoint
+      ? frontEdgePoint.y
+      : lastValidHitTimeMs > 0
+        ? lastValidHitPos.y
+        : isPlaced
+          ? anchorGroup.position.y
+          : lastViewerPos.y - MANUAL_DESK_DROP_M;
+
+    lookDir.set(0, 0, -1).applyQuaternion(lastViewerQuat);
+    if (lookDir.y < -0.08) {
+      const t = (deskY - lastViewerPos.y) / lookDir.y;
+      if (t >= 0.15 && t <= 3.0) {
+        target.set(
+          lastViewerPos.x + lookDir.x * t,
+          deskY,
+          lastViewerPos.z + lookDir.z * t,
+        );
+        return;
+      }
+    }
+
+    // Phone held nearly level: project 60 cm horizontally ahead on the desk plane
+    lookDir.y = 0;
+    if (lookDir.lengthSq() < 1e-6) {
+      lookDir.set(0, 0, -1);
+    } else {
+      lookDir.normalize();
+    }
+    target.set(
+      lastViewerPos.x + lookDir.x * 0.6,
+      deskY,
+      lastViewerPos.z + lookDir.z * 0.6,
+    );
+  }
+
   function getCalibrationPoint(target: THREE.Vector3): void {
     if (reticle.visible) {
       target.setFromMatrixPosition(reticle.matrix);
@@ -295,9 +332,7 @@ export function createArSessionController(options: {
       target.copy(lastValidHitPos);
       return;
     }
-    // 6-DOF phone-pose fallback for glossy/dark desks without hit-test planes
-    const deskY = isPlaced ? anchorGroup.position.y : lastViewerPos.y - 0.18;
-    target.set(lastViewerPos.x, deskY, lastViewerPos.z);
+    computeFallbackCalibrationPoint(target);
   }
 
   function updateLiveTapeToPoint(point: THREE.Vector3): void {
@@ -628,12 +663,15 @@ export function createArSessionController(options: {
       lastViewerQuat.set(orientation.x, orientation.y, orientation.z, orientation.w);
     }
 
+    let gotHitThisFrame = false;
+
     if (hitTestSource && (calibrationStage !== 'idle' || !isPlaced || isDraggingOnPlane)) {
       const hitResults = frame.getHitTestResults(hitTestSource);
       if (hitResults.length > 0) {
         const hitPose = hitResults[0].getPose(refSpace);
         if (hitPose) {
           hasReceivedHit = true;
+          gotHitThisFrame = true;
           if (calibrationStage !== 'idle' || !isPlaced) {
             reticle.visible = true;
             reticle.matrix.fromArray(hitPose.transform.matrix);
@@ -662,23 +700,23 @@ export function createArSessionController(options: {
             anchorGroup.position.copy(reticlePosition);
           }
         }
-      } else if (calibrationStage !== 'idle' || !isPlaced) {
-        const withinGrace =
-          calibrationStage !== 'idle' &&
-          lastValidHitTimeMs > 0 &&
-          performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS;
-        if (!withinGrace) {
-          reticle.visible = false;
-          if (calibrationStage !== 'pick-back') {
-            tapeLine.visible = false;
-          }
-        }
+      } else if (!isPlaced && calibrationStage === 'idle') {
+        reticle.visible = false;
+        tapeLine.visible = false;
       }
     }
 
-    if (calibrationStage === 'pick-back' && frontEdgePoint && !reticle.visible && viewerPose) {
-      getCalibrationPoint(reticlePosition);
-      updateLiveTapeToPoint(reticlePosition);
+    if (calibrationStage !== 'idle' && !gotHitThisFrame && viewerPose) {
+      computeFallbackCalibrationPoint(reticlePosition);
+      reticle.matrix.makeTranslation(
+        reticlePosition.x,
+        reticlePosition.y,
+        reticlePosition.z,
+      );
+      reticle.visible = true;
+      if (calibrationStage === 'pick-back' && frontEdgePoint) {
+        updateLiveTapeToPoint(reticlePosition);
+      }
     }
 
     if (!isPlaced && !hasReceivedHit) {

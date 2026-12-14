@@ -72,9 +72,10 @@ describe('arController & deskPreview', () => {
     try {
       const store = createVisualizerStore();
       const renderer = { xr: { enabled: true } } as unknown as THREE.WebGLRenderer;
+      const scene = new THREE.Scene();
       const ctrl = createArSessionController({
         renderer,
-        scene: new THREE.Scene(),
+        scene,
         overlayRoot: document.createElement('div'),
         store,
       });
@@ -108,9 +109,10 @@ describe('arController & deskPreview', () => {
         },
       } as unknown as THREE.WebGLRenderer;
 
+      const scene = new THREE.Scene();
       const ctrl = createArSessionController({
         renderer,
-        scene: new THREE.Scene(),
+        scene,
         overlayRoot: document.createElement('div'),
         store,
       });
@@ -203,9 +205,10 @@ describe('arController & deskPreview', () => {
         },
       } as unknown as THREE.WebGLRenderer;
 
+      const scene = new THREE.Scene();
       const ctrl = createArSessionController({
         renderer,
-        scene: new THREE.Scene(),
+        scene,
         overlayRoot: document.createElement('div'),
         store,
       });
@@ -455,9 +458,10 @@ describe('arController & deskPreview', () => {
           getReferenceSpace: vi.fn(() => refSpace),
         },
       } as unknown as THREE.WebGLRenderer;
+      const scene = new THREE.Scene();
       const ctrl = createArSessionController({
         renderer,
-        scene: new THREE.Scene(),
+        scene,
         overlayRoot: document.createElement('div'),
         store,
       });
@@ -473,8 +477,10 @@ describe('arController & deskPreview', () => {
           getHitTestResults: () => [],
         }) as unknown as XRFrame;
 
-      // Hold phone at front edge of desk (no hit-test ring at all) -> Set Front Edge succeeds!
+      // Hold phone at front edge of desk (no hit-test ring at all) -> fallback ring becomes visible & Set Front Edge succeeds!
       ctrl.handleFrame(100, makeNoHitFrame(0, 0.9, 0.35), 0.3);
+      const reticle = scene.getObjectByName('ar-reticle')!;
+      expect(reticle.visible).toBe(true);
       expect(ctrl.captureCalibrationPoint()).toBe(true);
       expect(store.getState().calibrationStage).toBe('pick-back');
 
