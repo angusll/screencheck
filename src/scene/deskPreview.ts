@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { DEFAULT_DESK_DEPTH_M, clampDeskDepthMeters } from '../domain/monitors';
 import { disposeObject3D } from './monitorMesh';
 
 export interface DeskPreviewController {
   setEnabled(enabled: boolean): void;
+  setDeskDepthM(deskDepthM: number): void;
   resetCamera(): void;
   updateAndMeasureDistance(
     anchorWorldPos: THREE.Vector3,
@@ -13,18 +15,20 @@ export interface DeskPreviewController {
 }
 
 const DESK_WIDTH_M = 1.4;
-const DESK_DEPTH_M = 0.7;
 const DESK_THICKNESS_M = 0.03;
 
 const DEFAULT_CAM_POS = new THREE.Vector3(0, 0.45, 0.85);
 const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0.25, 0);
 
-export function buildReferenceDeskGroup(): THREE.Group {
+export function buildReferenceDeskGroup(
+  deskDepthM: number = DEFAULT_DESK_DEPTH_M,
+): THREE.Group {
+  const safeDepthM = clampDeskDepthMeters(deskDepthM);
   const group = new THREE.Group();
   group.name = 'reference-desk';
 
-  // Matte desk slab: top surface strictly at y = 0, z in [-0.35, +0.35]
-  const slabGeom = new THREE.BoxGeometry(DESK_WIDTH_M, DESK_THICKNESS_M, DESK_DEPTH_M);
+  // Matte desk slab: top surface strictly at y = 0, z in [-safeDepthM/2, +safeDepthM/2]
+  const slabGeom = new THREE.BoxGeometry(DESK_WIDTH_M, DESK_THICKNESS_M, safeDepthM);
   const slabMat = new THREE.MeshStandardMaterial({
     color: 0x1e2530,
     roughness: 0.82,
@@ -39,7 +43,7 @@ export function buildReferenceDeskGroup(): THREE.Group {
   // 10 cm metric grid on top of desk (y = 0.0005)
   const gridPoints: number[] = [];
   const halfW = DESK_WIDTH_M / 2;
-  const halfD = DESK_DEPTH_M / 2;
+  const halfD = safeDepthM / 2;
   const gridY = 0.0005;
 
   for (let x = -halfW; x <= halfW + 1e-6; x += 0.1) {
@@ -62,8 +66,10 @@ export function buildReferenceDeskGroup(): THREE.Group {
   gridLines.name = 'desk-grid';
   group.add(gridLines);
 
-  // Desk mat silhouette (0.80 x 0.35 m) in front of monitor (+z)
-  const matGeom = new THREE.BoxGeometry(0.8, 0.003, 0.35);
+  // Desk mat silhouette scaled to stay comfortably within desk depth
+  const matDepth = Math.min(0.35, safeDepthM * 0.5);
+  const matZ = halfD - matDepth / 2 - 0.03;
+  const matGeom = new THREE.BoxGeometry(0.8, 0.003, matDepth);
   const matMaterial = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
     roughness: 0.95,
@@ -71,10 +77,11 @@ export function buildReferenceDeskGroup(): THREE.Group {
   });
   const deskMat = new THREE.Mesh(matGeom, matMaterial);
   deskMat.name = 'desk-mat';
-  deskMat.position.set(0, 0.0015, 0.15);
+  deskMat.position.set(0, 0.0015, matZ);
   group.add(deskMat);
 
-  // Compact TKL keyboard silhouette (0.36 x 0.14 m) for intuitive human scale
+  // Compact TKL keyboard silhouette (0.36 x 0.14 m) near front edge for scale
+  const kbZ = Math.min(halfD - 0.1, matZ + 0.02);
   const kbGeom = new THREE.BoxGeometry(0.36, 0.016, 0.14);
   const kbMat = new THREE.MeshStandardMaterial({
     color: 0x334155,
@@ -83,14 +90,14 @@ export function buildReferenceDeskGroup(): THREE.Group {
   });
   const keyboard = new THREE.Mesh(kbGeom, kbMat);
   keyboard.name = 'reference-keyboard';
-  keyboard.position.set(-0.06, 0.011, 0.18);
+  keyboard.position.set(-0.06, 0.011, kbZ);
   group.add(keyboard);
 
-  // Mouse silhouette (0.065 x 0.12 m) beside keyboard
+  // Mouse silhouette (0.065 x 0.115 m) beside keyboard
   const mouseGeom = new THREE.BoxGeometry(0.065, 0.032, 0.115);
   const mouseMesh = new THREE.Mesh(mouseGeom, kbMat);
   mouseMesh.name = 'reference-mouse';
-  mouseMesh.position.set(0.22, 0.019, 0.18);
+  mouseMesh.position.set(0.22, 0.019, kbZ);
   group.add(mouseMesh);
 
   return group;
@@ -101,7 +108,9 @@ export function createDeskPreviewController(
   domElement: HTMLElement,
   scene: THREE.Scene,
 ): DeskPreviewController {
-  const deskGroup = buildReferenceDeskGroup();
+  let currentDeskDepthM = DEFAULT_DESK_DEPTH_M;
+  let isEnabled = true;
+  let deskGroup = buildReferenceDeskGroup(currentDeskDepthM);
   scene.add(deskGroup);
 
   const controls = new OrbitControls(camera, domElement);
@@ -123,8 +132,22 @@ export function createDeskPreviewController(
 
   return {
     setEnabled(enabled: boolean): void {
+      isEnabled = enabled;
       deskGroup.visible = enabled;
       controls.enabled = enabled;
+    },
+
+    setDeskDepthM(deskDepthM: number): void {
+      const nextDepthM = clampDeskDepthMeters(deskDepthM);
+      if (Math.abs(nextDepthM - currentDeskDepthM) < 1e-4) {
+        return;
+      }
+      currentDeskDepthM = nextDepthM;
+      scene.remove(deskGroup);
+      disposeObject3D(deskGroup);
+      deskGroup = buildReferenceDeskGroup(currentDeskDepthM);
+      deskGroup.visible = isEnabled;
+      scene.add(deskGroup);
     },
 
     resetCamera,

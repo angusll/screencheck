@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createVisualizerStore } from '../src/state/store';
 import { buildReferenceDeskGroup } from '../src/scene/deskPreview';
 import {
+  computeDeskFrameFromEdgePoints,
   computeForwardManualAnchorPose,
   createArSessionController,
 } from '../src/xr/arController';
@@ -216,5 +217,102 @@ describe('arController & deskPreview', () => {
         delete (navigator as unknown as Record<string, unknown>).xr;
       }
     }
+  });
+
+  it('computes calibrated back-edge frame from front and back desk points and rejects double-taps < 10 cm', () => {
+    const front = new THREE.Vector3(0, 0.75, 0.35);
+    const back = new THREE.Vector3(0, 0.77, -0.3);
+    const frame = computeDeskFrameFromEdgePoints(front, back)!;
+
+    expect(frame).not.toBeNull();
+    expect(frame.deskDepthM).toBeCloseTo(0.65, 3);
+    expect(frame.backEdgePos.x).toBeCloseTo(0, 4);
+    expect(frame.backEdgePos.y).toBeCloseTo(0.76, 4);
+    expect(frame.backEdgePos.z).toBeCloseTo(-0.3, 4);
+    expect(frame.yawRad).toBeCloseTo(0, 4);
+
+    expect(computeDeskFrameFromEdgePoints(front, new THREE.Vector3(0.02, 0.75, 0.33))).toBeNull();
+  });
+
+  it('runs 2-step AR desk calibration, aligns anchor to back edge, and handles cancel cleanly', async () => {
+    const mockSession = createMockXrSession();
+    const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
+    Object.defineProperty(navigator, 'xr', {
+      value: {
+        isSessionSupported: vi.fn(async () => true),
+        requestSession: vi.fn(async () => mockSession),
+      },
+      configurable: true,
+    });
+
+    try {
+      const store = createVisualizerStore();
+      const refSpace = {};
+      const renderer = {
+        xr: {
+          enabled: true,
+          setReferenceSpaceType: vi.fn(),
+          setSession: vi.fn(async () => {}),
+          getReferenceSpace: vi.fn(() => refSpace),
+        },
+      } as unknown as THREE.WebGLRenderer;
+      const scene = new THREE.Scene();
+      const ctrl = createArSessionController({
+        renderer,
+        scene,
+        overlayRoot: document.createElement('div'),
+        store,
+      });
+
+      await ctrl.startSession();
+      ctrl.startDeskCalibration();
+      expect(store.getState().calibrationStage).toBe('pick-front');
+
+      const makeHitFrame = (x: number, y: number, z: number) =>
+        ({
+          getViewerPose: () => ({
+            transform: { position: { x: 0, y: 1.15, z: 0.5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+          }),
+          getHitTestResults: () => [
+            {
+              getPose: () => ({
+                transform: {
+                  position: { x, y, z },
+                  matrix: new THREE.Matrix4().makeTranslation(x, y, z).elements,
+                },
+              }),
+            },
+          ],
+        }) as unknown as XRFrame;
+
+      ctrl.handleFrame(100, makeHitFrame(0, 0.75, 0.32), 0.3);
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().calibrationStage).toBe('pick-back');
+
+      ctrl.handleFrame(200, makeHitFrame(0, 0.75, -0.32), 0.3);
+      expect(store.getState().liveMeasureDistanceM).toBeCloseTo(0.64, 2);
+
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().calibrationStage).toBe('idle');
+      expect(store.getState().deskCalibrated).toBe(true);
+      expect(store.getState().deskDepthM).toBeCloseTo(0.64, 2);
+      expect(store.getState().arStatus).toBe('placed');
+      expect(ctrl.getAnchorGroup().position.z).toBeCloseTo(-0.32, 3);
+
+      ctrl.startDeskCalibration();
+      expect(store.getState().calibrationStage).toBe('pick-front');
+      ctrl.cancelDeskCalibration();
+      expect(store.getState().calibrationStage).toBe('idle');
+      expect(store.getState().liveMeasureDistanceM).toBeNull();
+    } finally {
+      if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
+      else delete (navigator as unknown as Record<string, unknown>).xr;
+    }
+  });
+
+  it('builds dynamic reference desk depth matching calibrated deskDepthM', () => {
+    const desk = buildReferenceDeskGroup(0.9);
+    const box = new THREE.Box3().setFromObject(desk);
+    expect(box.max.z - box.min.z).toBeCloseTo(0.9, 2);
   });
 });
