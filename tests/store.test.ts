@@ -96,10 +96,11 @@ describe('VisualizerStore', () => {
 
     const listener = vi.fn();
     const unsub = store.subscribe(listener);
-    store.setMonitorOffsets(0.15, 0.12);
+    store.setMonitorDragPosition(0.15, 0.24);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(store.getState().lateralOffsetM).toBeCloseTo(0.15, 4);
-    expect(store.getState().depthOffsetM).toBeCloseTo(0.12, 4);
+    expect(store.getState().screenBottomHeightM).toBeCloseTo(0.24, 4);
+    expect(store.getState().depthOffsetM).toBe(0);
     unsub();
   });
 });

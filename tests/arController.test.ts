@@ -506,7 +506,9 @@ describe('arController & deskPreview', () => {
       overlayRoot.dispatchEvent(xrSelectEv);
       expect(xrSelectEv.defaultPrevented).toBe(true);
 
-      // Dragging on the AR viewport after calibration slides monitor freely (including negative depth)
+      // Dragging on the AR viewport moves monitor horizontally (X) and vertically (Y) only; depth stays untouched
+      const initialDepth = store.getState().depthOffsetM;
+      const initialHeight = store.getState().screenBottomHeightM;
       const down = new MouseEvent('pointerdown', { clientX: 100, clientY: 200, bubbles: true });
       const move = new MouseEvent('pointermove', { clientX: 200, clientY: 120, bubbles: true });
       const up = new MouseEvent('pointerup', { clientX: 200, clientY: 120, bubbles: true });
@@ -515,7 +517,8 @@ describe('arController & deskPreview', () => {
       window.dispatchEvent(up);
 
       expect(store.getState().lateralOffsetM).toBeGreaterThan(0.1);
-      expect(store.getState().depthOffsetM).toBeLessThan(-0.05);
+      expect(store.getState().screenBottomHeightM).toBeGreaterThan(initialHeight + 0.05);
+      expect(store.getState().depthOffsetM).toBe(initialDepth);
     } finally {
       if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
       else delete (navigator as unknown as Record<string, unknown>).xr;

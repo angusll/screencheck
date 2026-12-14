@@ -487,9 +487,9 @@ export function createArSessionController(options: {
     if (dx === 0 && dy === 0) return;
 
     const state = store.getState();
-    store.setMonitorOffsets(
+    store.setMonitorDragPosition(
       state.lateralOffsetM + dx * DRAG_METERS_PER_PX,
-      state.depthOffsetM + dy * DRAG_METERS_PER_PX,
+      state.screenBottomHeightM - dy * DRAG_METERS_PER_PX,
     );
   }
 
