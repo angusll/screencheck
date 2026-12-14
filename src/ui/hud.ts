@@ -106,6 +106,8 @@ export function createHud(
 
   // Center 2-point desk calibration prompt
   const calPromptText = el('p', { class: 'hud-scan-text' });
+  const calHintText = el('p', { class: 'hud-ghost-badge' });
+  calHintText.hidden = true;
   const calCaptureBtn = el(
     'button',
     { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'capture-calibration' },
@@ -119,6 +121,7 @@ export function createHud(
   );
   const calBanner = el('section', { class: 'hud-panel hud-scan-banner' }, [
     calPromptText,
+    calHintText,
     el('div', { class: 'hud-calibration-actions' }, [calCaptureBtn, calCancelBtn]),
   ]);
   calBanner.hidden = true;
@@ -492,6 +495,8 @@ export function createHud(
     const isCalibrating = state.isArActive && state.calibrationStage !== 'idle';
     calBanner.hidden = !isCalibrating;
     calCaptureBtn.hidden = !isCalibrating;
+    calHintText.hidden = !isCalibrating || !state.calibrationHint;
+    calHintText.textContent = state.calibrationHint ?? '';
     if (state.calibrationStage === 'pick-front') {
       calPromptText.textContent =
         "Aim the ring at your desk's front edge, then tap Set Front Edge.";

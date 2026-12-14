@@ -432,4 +432,76 @@ describe('arController & deskPreview', () => {
     expect(distShifted).toBeGreaterThan(distZero + 0.15);
     preview.dispose();
   });
+
+  it('uses recent hit grace window when reticle flickers at desk edge and surfaces hint when no surface is locked', async () => {
+    const mockSession = createMockXrSession();
+    const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
+    Object.defineProperty(navigator, 'xr', {
+      value: {
+        isSessionSupported: vi.fn(async () => true),
+        requestSession: vi.fn(async () => mockSession),
+      },
+      configurable: true,
+    });
+
+    try {
+      const store = createVisualizerStore();
+      const refSpace = {};
+      const renderer = {
+        xr: {
+          enabled: true,
+          setReferenceSpaceType: vi.fn(),
+          setSession: vi.fn(async () => {}),
+          getReferenceSpace: vi.fn(() => refSpace),
+        },
+      } as unknown as THREE.WebGLRenderer;
+      const ctrl = createArSessionController({
+        renderer,
+        scene: new THREE.Scene(),
+        overlayRoot: document.createElement('div'),
+        store,
+      });
+
+      await ctrl.startSession();
+      ctrl.startDeskCalibration();
+
+      // Tapping Set Front Edge before any surface hit surfaces a helpful hint
+      expect(ctrl.captureCalibrationPoint()).toBe(false);
+      expect(store.getState().calibrationHint).toBeTruthy();
+
+      const now = performance.now();
+      const hitFrame = {
+        getViewerPose: () => ({
+          transform: { position: { x: 0, y: 1.15, z: 0.5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+        }),
+        getHitTestResults: () => [
+          {
+            getPose: () => ({
+              transform: {
+                position: { x: 0, y: 0.75, z: 0.3 },
+                matrix: new THREE.Matrix4().makeTranslation(0, 0.75, 0.3).elements,
+              },
+            }),
+          },
+        ],
+      } as unknown as XRFrame;
+      const emptyFrame = {
+        getViewerPose: () => ({
+          transform: { position: { x: 0, y: 1.15, z: 0.5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+        }),
+        getHitTestResults: () => [],
+      } as unknown as XRFrame;
+
+      // Hit locks, then flickers off 100 ms later right as user taps Set Front Edge
+      ctrl.handleFrame(now, hitFrame, 0.3);
+      ctrl.handleFrame(now + 100, emptyFrame, 0.3);
+
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().calibrationStage).toBe('pick-back');
+      expect(store.getState().calibrationHint).toBeNull();
+    } finally {
+      if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
+      else delete (navigator as unknown as Record<string, unknown>).xr;
+    }
+  });
 });

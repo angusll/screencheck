@@ -45,6 +45,7 @@ const DEFAULT_MANUAL_FORWARD_M = 0.7;
 const MANUAL_DESK_DROP_M = 0.35;
 const SLOW_SCAN_THRESHOLD_MS = 3000;
 const MIN_CALIBRATION_SPAN_M = 0.1;
+const HIT_GRACE_MS = 1000;
 
 export function computeDeskFrameFromEdgePoints(
   frontPoint: THREE.Vector3,
@@ -218,9 +219,11 @@ export function createArSessionController(options: {
   let calibrationStage: CalibrationStage = 'idle';
   let frontEdgePoint: THREE.Vector3 | null = null;
   let lastMeasuredCm = -1;
+  let lastValidHitTimeMs = 0;
 
   const lastViewerPos = new THREE.Vector3(0, 1.15, 0);
   const lastViewerQuat = new THREE.Quaternion();
+  const lastValidHitPos = new THREE.Vector3();
   const reticlePosition = new THREE.Vector3();
   const screenCenterWorld = new THREE.Vector3();
 
@@ -275,10 +278,28 @@ export function createArSessionController(options: {
   }
 
   function captureCalibrationPoint(): boolean {
-    if (!activeSession || calibrationStage === 'idle' || !reticle.visible) {
+    if (!activeSession || calibrationStage === 'idle') {
       return false;
     }
-    reticlePosition.setFromMatrixPosition(reticle.matrix);
+
+    const hasFreshHit =
+      reticle.visible ||
+      (lastValidHitTimeMs > 0 && performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS);
+
+    if (!hasFreshHit) {
+      store.setCalibrationState(
+        calibrationStage,
+        store.getState().liveMeasureDistanceM,
+        'No desk surface locked yet — aim slightly onto the desk top until the blue ring appears.',
+      );
+      return false;
+    }
+
+    if (reticle.visible) {
+      reticlePosition.setFromMatrixPosition(reticle.matrix);
+    } else {
+      reticlePosition.copy(lastValidHitPos);
+    }
 
     if (calibrationStage === 'pick-front') {
       frontEdgePoint = reticlePosition.clone();
@@ -286,13 +307,18 @@ export function createArSessionController(options: {
       startPin.visible = true;
       calibrationStage = 'pick-back';
       lastMeasuredCm = 0;
-      store.setCalibrationState('pick-back', 0);
+      store.setCalibrationState('pick-back', 0, null);
       return true;
     }
 
     if (calibrationStage === 'pick-back' && frontEdgePoint) {
       const frame = computeDeskFrameFromEdgePoints(frontEdgePoint, reticlePosition);
       if (!frame) {
+        store.setCalibrationState(
+          'pick-back',
+          store.getState().liveMeasureDistanceM,
+          'Move at least 10 cm toward the back edge before tapping Set Back Edge.',
+        );
         return false;
       }
       clearDeskGuides();
@@ -310,7 +336,7 @@ export function createArSessionController(options: {
       lastReportedDistCm = -1;
       clearCalibrationVisuals();
       store.setDeskDepthM(frame.deskDepthM, true);
-      store.setCalibrationState('idle', null);
+      store.setCalibrationState('idle', null, null);
       store.setArSessionState(true, 'placed');
       return true;
     }
@@ -366,6 +392,7 @@ export function createArSessionController(options: {
     hasReceivedHit = false;
     isDraggingOnPlane = false;
     lastReportedDistCm = -1;
+    lastValidHitTimeMs = 0;
     reticle.visible = false;
     clearCalibrationVisuals();
     clearDeskGuides();
@@ -534,11 +561,20 @@ export function createArSessionController(options: {
           if (calibrationStage !== 'idle' || !isPlaced) {
             reticle.visible = true;
             reticle.matrix.fromArray(hitPose.transform.matrix);
+            lastValidHitPos.setFromMatrixPosition(reticle.matrix);
+            lastValidHitTimeMs = performance.now();
+            if (store.getState().calibrationHint) {
+              store.setCalibrationState(
+                calibrationStage,
+                store.getState().liveMeasureDistanceM,
+                null,
+              );
+            }
             if (!isPlaced && store.getState().arStatus === 'scanning-slow') {
               store.setArSessionState(true, 'scanning');
             }
             if (calibrationStage === 'pick-back' && frontEdgePoint) {
-              reticlePosition.setFromMatrixPosition(reticle.matrix);
+              reticlePosition.copy(lastValidHitPos);
               const posAttr = tapeLine.geometry.getAttribute('position') as THREE.BufferAttribute;
               posAttr.setXYZ(0, frontEdgePoint.x, frontEdgePoint.y + 0.003, frontEdgePoint.z);
               posAttr.setXYZ(
@@ -557,7 +593,7 @@ export function createArSessionController(options: {
               const distCm = Math.round(distM * 100);
               if (distCm !== lastMeasuredCm) {
                 lastMeasuredCm = distCm;
-                store.setCalibrationState('pick-back', distM);
+                store.setCalibrationState('pick-back', distM, null);
               }
             }
           } else if (isDraggingOnPlane) {
@@ -570,8 +606,14 @@ export function createArSessionController(options: {
           }
         }
       } else if (calibrationStage !== 'idle' || !isPlaced) {
-        reticle.visible = false;
-        tapeLine.visible = false;
+        const withinGrace =
+          calibrationStage !== 'idle' &&
+          lastValidHitTimeMs > 0 &&
+          performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS;
+        if (!withinGrace) {
+          reticle.visible = false;
+          tapeLine.visible = false;
+        }
       }
     }
 

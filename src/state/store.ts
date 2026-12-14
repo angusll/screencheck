@@ -41,6 +41,7 @@ export interface VisualizerState {
   readonly depthOffsetM: number;
   readonly calibrationStage: CalibrationStage;
   readonly liveMeasureDistanceM: number | null;
+  readonly calibrationHint: string | null;
   readonly ghost: GhostSnapshot | null;
   readonly arStatus: ArStatus;
   readonly isArActive: boolean;
@@ -61,7 +62,11 @@ export interface VisualizerStore {
   setYawDeg(yawDeg: unknown): void;
   setDeskDepthM(depthM: unknown, calibrated?: boolean): void;
   setDepthOffsetM(offsetM: unknown): void;
-  setCalibrationState(stage: CalibrationStage, liveDistanceM?: number | null): void;
+  setCalibrationState(
+    stage: CalibrationStage,
+    liveDistanceM?: number | null,
+    hint?: string | null,
+  ): void;
   setArSessionState(isArActive: boolean, arStatus: ArStatus): void;
   setViewerDistanceM(distanceM: number | null): void;
   setHelpModalOpen(open: boolean): void;
@@ -86,6 +91,7 @@ export function createVisualizerStore(): VisualizerStore {
     depthOffsetM: 0,
     calibrationStage: 'idle',
     liveMeasureDistanceM: null,
+    calibrationHint: null,
     ghost: null,
     arStatus: 'unsupported',
     isArActive: false,
@@ -186,6 +192,7 @@ export function createVisualizerStore(): VisualizerStore {
     setCalibrationState(
       stage: CalibrationStage,
       liveDistanceM: number | null = null,
+      hint: string | null = null,
     ): void {
       const sanitizedDist =
         liveDistanceM !== null && Number.isFinite(liveDistanceM) && liveDistanceM >= 0
@@ -194,6 +201,7 @@ export function createVisualizerStore(): VisualizerStore {
       update({
         calibrationStage: stage,
         liveMeasureDistanceM: stage === 'pick-back' ? sanitizedDist : null,
+        calibrationHint: stage === 'idle' ? null : hint,
       });
     },
 
