@@ -1,6 +1,7 @@
 import {
   type AspectRatioKey,
   MONITOR_PRESETS,
+  computeDeskPlacementMetrics,
   computeHorizontalFovDeg,
   computeMonitorMetrics,
   metersToCm,
@@ -13,6 +14,9 @@ export interface HudActions {
   onToggleAr(): void;
   onPlaceManualAhead(): void;
   onReanchor(): void;
+  onStartCalibration(): void;
+  onCaptureCalibrationPoint(): void;
+  onCancelCalibration(): void;
 }
 
 const ASPECT_OPTIONS: readonly AspectRatioKey[] = ['16:9', '16:10', '21:9', '32:9'];
@@ -48,6 +52,13 @@ export function createHud(
     { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'toggle-ar' },
     ['Start AR'],
   );
+  const calibrateBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'start-calibration' },
+    ['Calibrate Desk'],
+  );
+  calibrateBtn.hidden = true;
+
   const reanchorBtn = el(
     'button',
     { type: 'button', class: 'hud-btn', 'data-action': 'reanchor' },
@@ -73,7 +84,7 @@ export function createHud(
 
   const topBar = el('header', { class: 'hud-panel hud-top-bar' }, [
     el('div', { class: 'hud-readout' }, [titleEl, dimsEl, ergoEl, ghostBadgeEl]),
-    el('div', { class: 'hud-top-actions' }, [arBtn, reanchorBtn, resetBtn, helpBtn]),
+    el('div', { class: 'hud-top-actions' }, [arBtn, calibrateBtn, reanchorBtn, resetBtn, helpBtn]),
   ]);
   stopArPassthrough(topBar);
 
@@ -93,7 +104,27 @@ export function createHud(
   scanBanner.hidden = true;
   stopArPassthrough(scanBanner);
 
-  // Sliders (height & yaw)
+  // Center 2-point desk calibration prompt
+  const calPromptText = el('p', { class: 'hud-scan-text' });
+  const calCaptureBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'capture-calibration' },
+    ['Set Front Edge'],
+  );
+  calCaptureBtn.hidden = true;
+  const calCancelBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'cancel-calibration' },
+    ['Cancel'],
+  );
+  const calBanner = el('section', { class: 'hud-panel hud-scan-banner' }, [
+    calPromptText,
+    el('div', { class: 'hud-calibration-actions' }, [calCaptureBtn, calCancelBtn]),
+  ]);
+  calBanner.hidden = true;
+  stopArPassthrough(calBanner);
+
+  // Sliders (height, yaw, depth offset, and desktop desk depth)
   const heightValueEl = el('span', { class: 'hud-slider-val' });
   const heightInput = el('input', {
     type: 'range',
@@ -116,6 +147,33 @@ export function createHud(
     'data-control': 'yaw',
   });
 
+  const depthOffsetValueEl = el('span', { class: 'hud-slider-val' });
+  const depthOffsetInput = el('input', {
+    type: 'range',
+    min: '0',
+    max: '50',
+    step: '1',
+    value: '0',
+    'aria-label': 'Monitor depth forward from desk back edge in centimeters',
+    'data-control': 'depth-offset',
+  });
+
+  const deskDepthValueEl = el('span', { class: 'hud-slider-val' });
+  const deskDepthInput = el('input', {
+    type: 'range',
+    min: '40',
+    max: '120',
+    step: '1',
+    value: '70',
+    'aria-label': 'Virtual desk depth in centimeters',
+    'data-control': 'desk-depth',
+  });
+  const deskDepthLabel = el('label', { class: 'hud-slider-label' }, [
+    el('span', {}, ['Desk ']),
+    deskDepthValueEl,
+    deskDepthInput,
+  ]);
+
   const slidersRow = el('div', { class: 'hud-sliders-row' }, [
     el('label', { class: 'hud-slider-label' }, [
       el('span', {}, ['Height ']),
@@ -123,10 +181,16 @@ export function createHud(
       heightInput,
     ]),
     el('label', { class: 'hud-slider-label' }, [
+      el('span', {}, ['Depth ']),
+      depthOffsetValueEl,
+      depthOffsetInput,
+    ]),
+    el('label', { class: 'hud-slider-label' }, [
       el('span', {}, ['Yaw ']),
       yawValueEl,
       yawInput,
     ]),
+    deskDepthLabel,
   ]);
 
   // Mode toggle row
@@ -277,6 +341,18 @@ export function createHud(
     actions.onToggleAr();
   });
 
+  calibrateBtn.addEventListener('click', () => {
+    actions.onStartCalibration();
+  });
+
+  calCaptureBtn.addEventListener('click', () => {
+    actions.onCaptureCalibrationPoint();
+  });
+
+  calCancelBtn.addEventListener('click', () => {
+    actions.onCancelCalibration();
+  });
+
   reanchorBtn.addEventListener('click', () => {
     actions.onReanchor();
   });
@@ -311,6 +387,14 @@ export function createHud(
     store.setYawDeg(Number(yawInput.value));
   });
 
+  depthOffsetInput.addEventListener('input', () => {
+    store.setDepthOffsetM(Number(depthOffsetInput.value) / 100);
+  });
+
+  deskDepthInput.addEventListener('input', () => {
+    store.setDeskDepthM(Number(deskDepthInput.value) / 100);
+  });
+
   ghostBtn.addEventListener('click', () => {
     store.togglePinGhost();
   });
@@ -343,28 +427,39 @@ export function createHud(
 
   overlayRoot.appendChild(topBar);
   overlayRoot.appendChild(scanBanner);
+  overlayRoot.appendChild(calBanner);
   overlayRoot.appendChild(customPopover);
   overlayRoot.appendChild(bottomDock);
   overlayRoot.appendChild(helpModal);
 
   function render(state: VisualizerState): void {
     const metrics = computeMonitorMetrics(state.spec, state.curvature, state.mountMode);
+    const placement = computeDeskPlacementMetrics(
+      metrics,
+      state.mountMode,
+      state.deskDepthM,
+      state.depthOffsetM,
+    );
     const activeWCm = metersToCm(metrics.activeWidthM).toFixed(1);
     const activeHCm = metersToCm(metrics.activeHeightM).toFixed(1);
     const activeWIn = metersToInches(metrics.activeWidthM).toFixed(1);
     const activeHIn = metersToInches(metrics.activeHeightM).toFixed(1);
     const outerWCm = metersToCm(metrics.chordWidthM).toFixed(1);
+    const frontSpaceCm = Math.round(metersToCm(placement.frontSpaceM));
+    const frontSpaceIn = metersToInches(placement.frontSpaceM).toFixed(1);
+    const deskDepthCm = Math.round(metersToCm(state.deskDepthM));
 
     titleEl.textContent = `${state.spec.label} · ${state.curvature === 'flat' ? 'Flat' : state.curvature} · ${state.mountMode === 'stand' ? 'Stand' : 'Arm'}`;
     dimsEl.textContent = `Screen ${activeWCm} × ${activeHCm} cm (${activeWIn}" × ${activeHIn}") · Span ${outerWCm} cm`;
 
+    const frontText = `Front ${frontSpaceCm} cm (${frontSpaceIn}") · Desk ${deskDepthCm} cm`;
     if (state.viewerDistanceM !== null) {
       const distCm = Math.round(metersToCm(state.viewerDistanceM));
       const distIn = metersToInches(state.viewerDistanceM).toFixed(1);
       const fovDeg = computeHorizontalFovDeg(metrics, state.viewerDistanceM).toFixed(0);
-      ergoEl.textContent = `Dist ${distCm} cm (${distIn}") · FOV ${fovDeg}°`;
+      ergoEl.textContent = `Dist ${distCm} cm (${distIn}") · FOV ${fovDeg}° · ${frontText}`;
     } else {
-      ergoEl.textContent = 'Dist -- · FOV --';
+      ergoEl.textContent = `Dist -- · FOV -- · ${frontText}`;
     }
 
     if (state.ghost !== null) {
@@ -389,10 +484,28 @@ export function createHud(
       arBtn.disabled = true;
     }
 
-    reanchorBtn.hidden = !(state.isArActive && state.arStatus === 'placed');
+    calibrateBtn.hidden = !state.isArActive;
+    calibrateBtn.classList.toggle('hud-btn--active', state.calibrationStage !== 'idle' || state.deskCalibrated);
+    reanchorBtn.hidden = !(state.isArActive && state.arStatus === 'placed' && state.calibrationStage === 'idle');
 
-    // AR scan banner & Place 70 cm Ahead button
-    const showScanBanner = state.isArActive && state.arStatus !== 'placed';
+    // AR calibration banner vs normal scan banner
+    const isCalibrating = state.isArActive && state.calibrationStage !== 'idle';
+    calBanner.hidden = !isCalibrating;
+    calCaptureBtn.hidden = !isCalibrating;
+    if (state.calibrationStage === 'pick-front') {
+      calPromptText.textContent =
+        "Aim the ring at your desk's front edge, then tap Set Front Edge.";
+      calCaptureBtn.textContent = 'Set Front Edge';
+    } else if (state.calibrationStage === 'pick-back') {
+      const liveDistText =
+        state.liveMeasureDistanceM !== null
+          ? `Depth: ${Math.round(metersToCm(state.liveMeasureDistanceM))} cm (${metersToInches(state.liveMeasureDistanceM).toFixed(1)}") — `
+          : '';
+      calPromptText.textContent = `${liveDistText}Aim at your desk's back edge, then tap Set Back Edge.`;
+      calCaptureBtn.textContent = 'Set Back Edge';
+    }
+
+    const showScanBanner = state.isArActive && state.arStatus !== 'placed' && !isCalibrating;
     scanBanner.hidden = !showScanBanner;
     manualAheadBtn.hidden = !showScanBanner;
     if (state.arStatus === 'scanning-slow') {
@@ -410,9 +523,20 @@ export function createHud(
     heightInput.value = String(heightCm);
     heightValueEl.textContent = `${heightCm} cm`;
 
+    const maxDepthOffsetCm = Math.max(0, Math.round(metersToCm(placement.maxForwardOffsetM)));
+    const depthOffsetCm = Math.round(metersToCm(placement.clampedDepthOffsetM));
+    depthOffsetInput.max = String(maxDepthOffsetCm);
+    depthOffsetInput.value = String(depthOffsetCm);
+    depthOffsetValueEl.textContent = depthOffsetCm === 0 ? 'Flush' : `+${depthOffsetCm} cm`;
+
     const yawRounded = Math.round(state.yawDeg);
     yawInput.value = String(yawRounded);
     yawValueEl.textContent = `${yawRounded}°`;
+
+    deskDepthLabel.hidden = state.isArActive;
+    deskDepthInput.hidden = state.isArActive;
+    deskDepthInput.value = String(deskDepthCm);
+    deskDepthValueEl.textContent = `${deskDepthCm} cm`;
 
     // Mode buttons
     ghostBtn.textContent = state.ghost ? 'Unpin Ghost' : 'Pin Ghost';

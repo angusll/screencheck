@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computeMonitorMetrics } from './domain/monitors';
+import { computeDeskPlacementMetrics, computeMonitorMetrics } from './domain/monitors';
 import { createDeskPreviewController } from './scene/deskPreview';
 import {
   buildGhostGroup,
@@ -64,8 +64,28 @@ function bootstrap(): void {
   let lastGhostKey = '';
   let currentScreenCenterLocalY = 0.3;
 
+  function computeMonitorLocalZ(
+    state: VisualizerState,
+    screenZFromBackEdgeM: number,
+    clampedDepthOffsetM: number,
+  ): number {
+    if (!state.isArActive) {
+      return -state.deskDepthM / 2 + screenZFromBackEdgeM;
+    }
+    if (state.deskCalibrated) {
+      return screenZFromBackEdgeM;
+    }
+    return clampedDepthOffsetM;
+  }
+
   function syncScene(state: VisualizerState): void {
     const metrics = computeMonitorMetrics(state.spec, state.curvature, state.mountMode);
+    const activePlacement = computeDeskPlacementMetrics(
+      metrics,
+      state.mountMode,
+      state.deskDepthM,
+      state.depthOffsetM,
+    );
     currentScreenCenterLocalY = getScreenCenterLocalY(metrics, state.screenBottomHeightM);
 
     const monitorKey = `${state.spec.id}|${state.spec.label}|${state.curvature}|${state.mountMode}|${state.screenBottomHeightM}`;
@@ -83,6 +103,13 @@ function bootstrap(): void {
       yawGroup.add(activeMonitorGroup);
       lastMonitorKey = monitorKey;
     }
+    if (activeMonitorGroup) {
+      activeMonitorGroup.position.z = computeMonitorLocalZ(
+        state,
+        activePlacement.screenZFromBackEdgeM,
+        activePlacement.clampedDepthOffsetM,
+      );
+    }
 
     const ghostKey = state.ghost
       ? `${state.ghost.spec.id}|${state.ghost.spec.label}|${state.ghost.curvature}|${state.ghost.mountMode}|${state.ghost.screenBottomHeightM}`
@@ -99,8 +126,27 @@ function bootstrap(): void {
       }
       lastGhostKey = ghostKey;
     }
+    if (ghostMonitorGroup && state.ghost) {
+      const ghostMetrics = computeMonitorMetrics(
+        state.ghost.spec,
+        state.ghost.curvature,
+        state.ghost.mountMode,
+      );
+      const ghostPlacement = computeDeskPlacementMetrics(
+        ghostMetrics,
+        state.ghost.mountMode,
+        state.deskDepthM,
+        state.ghost.depthOffsetM,
+      );
+      ghostMonitorGroup.position.z = computeMonitorLocalZ(
+        state,
+        ghostPlacement.screenZFromBackEdgeM,
+        ghostPlacement.clampedDepthOffsetM,
+      );
+    }
 
     yawGroup.rotation.y = THREE.MathUtils.degToRad(state.yawDeg);
+    deskPreview.setDeskDepthM(state.deskDepthM);
     deskPreview.setEnabled(!state.isArActive);
   }
 
@@ -124,6 +170,15 @@ function bootstrap(): void {
     },
     onReanchor(): void {
       arController.resetToReticleScanning();
+    },
+    onStartCalibration(): void {
+      arController.startDeskCalibration();
+    },
+    onCaptureCalibrationPoint(): void {
+      arController.captureCalibrationPoint();
+    },
+    onCancelCalibration(): void {
+      arController.cancelDeskCalibration();
     },
   });
 

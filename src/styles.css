@@ -129,6 +129,13 @@ body {
   line-height: 1.35;
 }
 
+.hud-calibration-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
 .hud-bottom-dock {
   display: flex;
   flex-direction: column;
@@ -138,8 +145,8 @@ body {
 
 .hud-sliders-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px 12px;
 }
 
 .hud-slider-label {

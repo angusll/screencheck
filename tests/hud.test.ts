@@ -4,16 +4,23 @@ import mainTs from '../src/main.ts?raw';
 import { createVisualizerStore } from '../src/state/store';
 import { createHud } from '../src/ui/hud';
 
+function makeActions() {
+  return {
+    onToggleAr: vi.fn(),
+    onPlaceManualAhead: vi.fn(),
+    onReanchor: vi.fn(),
+    onStartCalibration: vi.fn(),
+    onCaptureCalibrationPoint: vi.fn(),
+    onCancelCalibration: vi.fn(),
+  };
+}
+
 describe('HUD controls and XSS-safe DOM updates', () => {
   it('renders preset buttons, switches sizes in one tap, and updates cm/in + distance/FOV readout', () => {
     const store = createVisualizerStore();
     store.setViewerDistanceM(0.68);
     const root = document.createElement('div');
-    const actions = {
-      onToggleAr: vi.fn(),
-      onPlaceManualAhead: vi.fn(),
-      onReanchor: vi.fn(),
-    };
+    const actions = makeActions();
 
     const hud = createHud(root, store, actions);
     expect(root.textContent).toContain('27"');
@@ -35,17 +42,13 @@ describe('HUD controls and XSS-safe DOM updates', () => {
     const store = createVisualizerStore();
     store.setArSessionState(true, 'scanning-slow');
     const root = document.createElement('div');
-    const onPlaceManualAhead = vi.fn();
-    createHud(root, store, {
-      onToggleAr: vi.fn(),
-      onPlaceManualAhead,
-      onReanchor: vi.fn(),
-    });
+    const actions = makeActions();
+    createHud(root, store, actions);
 
     const manualBtn = root.querySelector<HTMLButtonElement>('[data-action="place-ahead"]')!;
     expect(manualBtn.hidden).toBe(false);
     manualBtn.click();
-    expect(onPlaceManualAhead).toHaveBeenCalledTimes(1);
+    expect(actions.onPlaceManualAhead).toHaveBeenCalledTimes(1);
 
     const helpBtn = root.querySelector<HTMLButtonElement>('[data-action="open-help"]')!;
     helpBtn.click();
@@ -55,11 +58,7 @@ describe('HUD controls and XSS-safe DOM updates', () => {
   it('prevents beforexrselect on HUD panels so taps never leak to WebXR select', () => {
     const store = createVisualizerStore();
     const root = document.createElement('div');
-    const hud = createHud(root, store, {
-      onToggleAr: vi.fn(),
-      onPlaceManualAhead: vi.fn(),
-      onReanchor: vi.fn(),
-    });
+    const hud = createHud(root, store, makeActions());
 
     const bottomDock = root.querySelector<HTMLElement>('.hud-bottom-dock')!;
     const ev = new Event('beforexrselect', { bubbles: true, cancelable: true });
@@ -71,5 +70,42 @@ describe('HUD controls and XSS-safe DOM updates', () => {
   it('loads styles via external stylesheet link in index.html to satisfy strict style-src CSP in dev', () => {
     expect(indexHtml).toContain('<link rel="stylesheet" href="/src/styles.css"');
     expect(mainTs).not.toContain("import './styles.css'");
+  });
+
+  it('renders front desk space, Depth slider, desktop Desk Depth slider, and AR calibration prompts', () => {
+    const store = createVisualizerStore();
+    const root = document.createElement('div');
+    const actions = makeActions();
+
+    const hud = createHud(root, store, actions);
+    expect(root.textContent).toContain('Front');
+
+    const deskDepthSlider = root.querySelector<HTMLInputElement>('[data-control="desk-depth"]')!;
+    expect(deskDepthSlider.hidden).toBe(false);
+    deskDepthSlider.value = '80';
+    deskDepthSlider.dispatchEvent(new Event('input'));
+    expect(store.getState().deskDepthM).toBeCloseTo(0.8, 3);
+
+    const depthSlider = root.querySelector<HTMLInputElement>('[data-control="depth-offset"]')!;
+    depthSlider.value = '10';
+    depthSlider.dispatchEvent(new Event('input'));
+    expect(store.getState().depthOffsetM).toBeCloseTo(0.1, 3);
+
+    store.setArSessionState(true, 'scanning');
+    const calBtn = root.querySelector<HTMLButtonElement>('[data-action="start-calibration"]')!;
+    calBtn.click();
+    expect(actions.onStartCalibration).toHaveBeenCalledTimes(1);
+
+    store.setCalibrationState('pick-back', 0.65);
+    const captureBtn = root.querySelector<HTMLButtonElement>('[data-action="capture-calibration"]')!;
+    expect(captureBtn.hidden).toBe(false);
+    expect(root.textContent).toContain('65 cm');
+    captureBtn.click();
+    expect(actions.onCaptureCalibrationPoint).toHaveBeenCalledTimes(1);
+
+    const cancelBtn = root.querySelector<HTMLButtonElement>('[data-action="cancel-calibration"]')!;
+    cancelBtn.click();
+    expect(actions.onCancelCalibration).toHaveBeenCalledTimes(1);
+    hud.destroy();
   });
 });
