@@ -1,0 +1,178 @@
+import {
+  CURVATURE_SEQUENCE,
+  MONITOR_PRESETS,
+  type CurvatureKey,
+  type MonitorSpec,
+  type MountMode,
+  clampHeightMeters,
+  clampYawDegrees,
+  sanitizeCustomSpec,
+} from '../domain/monitors';
+
+export type ArStatus =
+  | 'unsupported'
+  | 'insecure-context'
+  | 'ready'
+  | 'scanning'
+  | 'scanning-slow'
+  | 'placed';
+
+export interface GhostSnapshot {
+  readonly spec: MonitorSpec;
+  readonly curvature: CurvatureKey;
+  readonly mountMode: MountMode;
+  readonly screenBottomHeightM: number;
+}
+
+export interface VisualizerState {
+  readonly spec: MonitorSpec;
+  readonly curvature: CurvatureKey;
+  readonly mountMode: MountMode;
+  readonly screenBottomHeightM: number;
+  readonly yawDeg: number;
+  readonly ghost: GhostSnapshot | null;
+  readonly arStatus: ArStatus;
+  readonly isArActive: boolean;
+  readonly viewerDistanceM: number | null;
+  readonly helpModalOpen: boolean;
+  readonly customPopoverOpen: boolean;
+}
+
+export interface VisualizerStore {
+  getState(): VisualizerState;
+  subscribe(listener: (state: VisualizerState) => void): () => void;
+  selectPreset(presetId: string): void;
+  applyCustomSpec(diagonalInput: unknown, aspectInput: unknown): void;
+  cycleCurvature(): void;
+  toggleMountMode(): void;
+  togglePinGhost(): void;
+  setScreenBottomHeightM(heightM: unknown): void;
+  setYawDeg(yawDeg: unknown): void;
+  setArSessionState(isArActive: boolean, arStatus: ArStatus): void;
+  setViewerDistanceM(distanceM: number | null): void;
+  setHelpModalOpen(open: boolean): void;
+  setCustomPopoverOpen(open: boolean): void;
+  resetTransform(): void;
+}
+
+const DEFAULT_PRESET: MonitorSpec =
+  MONITOR_PRESETS.find((preset) => preset.id === '27-16x9') ?? MONITOR_PRESETS[0];
+
+const DEFAULT_SCREEN_BOTTOM_HEIGHT_M = 0.12;
+
+export function createVisualizerStore(): VisualizerStore {
+  let state: VisualizerState = Object.freeze({
+    spec: DEFAULT_PRESET,
+    curvature: 'flat',
+    mountMode: 'stand',
+    screenBottomHeightM: DEFAULT_SCREEN_BOTTOM_HEIGHT_M,
+    yawDeg: 0,
+    ghost: null,
+    arStatus: 'unsupported',
+    isArActive: false,
+    viewerDistanceM: null,
+    helpModalOpen: false,
+    customPopoverOpen: false,
+  });
+
+  const listeners = new Set<(next: VisualizerState) => void>();
+
+  function update(patch: Partial<VisualizerState>): void {
+    const next: VisualizerState = Object.freeze({ ...state, ...patch });
+    const changed = (Object.keys(patch) as Array<keyof VisualizerState>).some(
+      (key) => !Object.is(state[key], next[key]),
+    );
+    if (!changed) {
+      return;
+    }
+    state = next;
+    for (const listener of listeners) {
+      listener(state);
+    }
+  }
+
+  return {
+    getState(): VisualizerState {
+      return state;
+    },
+
+    subscribe(listener: (next: VisualizerState) => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    selectPreset(presetId: string): void {
+      const preset = MONITOR_PRESETS.find((item) => item.id === presetId);
+      if (!preset) {
+        return;
+      }
+      update({ spec: preset, customPopoverOpen: false });
+    },
+
+    applyCustomSpec(diagonalInput: unknown, aspectInput: unknown): void {
+      const spec = sanitizeCustomSpec(diagonalInput, aspectInput);
+      update({ spec, customPopoverOpen: false });
+    },
+
+    cycleCurvature(): void {
+      const currentIndex = CURVATURE_SEQUENCE.indexOf(state.curvature);
+      const nextIndex = (currentIndex + 1) % CURVATURE_SEQUENCE.length;
+      update({ curvature: CURVATURE_SEQUENCE[nextIndex] });
+    },
+
+    toggleMountMode(): void {
+      update({ mountMode: state.mountMode === 'stand' ? 'arm' : 'stand' });
+    },
+
+    togglePinGhost(): void {
+      if (state.ghost !== null) {
+        update({ ghost: null });
+        return;
+      }
+      const snapshot: GhostSnapshot = Object.freeze({
+        spec: Object.freeze({ ...state.spec }),
+        curvature: state.curvature,
+        mountMode: state.mountMode,
+        screenBottomHeightM: state.screenBottomHeightM,
+      });
+      update({ ghost: snapshot });
+    },
+
+    setScreenBottomHeightM(heightM: unknown): void {
+      update({ screenBottomHeightM: clampHeightMeters(heightM) });
+    },
+
+    setYawDeg(yawDeg: unknown): void {
+      update({ yawDeg: clampYawDegrees(yawDeg) });
+    },
+
+    setArSessionState(isArActive: boolean, arStatus: ArStatus): void {
+      update({ isArActive, arStatus });
+    },
+
+    setViewerDistanceM(distanceM: number | null): void {
+      const sanitized =
+        distanceM !== null && Number.isFinite(distanceM) && distanceM > 0
+          ? distanceM
+          : null;
+      update({ viewerDistanceM: sanitized });
+    },
+
+    setHelpModalOpen(open: boolean): void {
+      update({ helpModalOpen: Boolean(open) });
+    },
+
+    setCustomPopoverOpen(open: boolean): void {
+      update({ customPopoverOpen: Boolean(open) });
+    },
+
+    resetTransform(): void {
+      update({
+        screenBottomHeightM: DEFAULT_SCREEN_BOTTOM_HEIGHT_M,
+        yawDeg: 0,
+      });
+    },
+  };
+}
