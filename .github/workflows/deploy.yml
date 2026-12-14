@@ -48,6 +48,7 @@ jobs:
     needs: ci
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    environment: VERCEL_DEPLOYMENT
     permissions:
       contents: read
       pull-requests: write
@@ -116,6 +117,7 @@ jobs:
     needs: ci
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    environment: VERCEL_DEPLOYMENT
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
