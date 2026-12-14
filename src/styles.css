@@ -47,9 +47,9 @@ body {
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
-  gap: 10px;
+  gap: 8px;
 }
 
 .hud-panel {
@@ -113,20 +113,21 @@ body {
 
 .hud-scan-banner {
   align-self: center;
+  margin-top: auto;
   max-width: 420px;
   width: 100%;
-  padding: 12px 16px;
+  padding: 8px 12px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .hud-scan-text {
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   color: #e2e8f0;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .hud-calibration-actions {
@@ -137,10 +138,16 @@ body {
 }
 
 .hud-bottom-dock {
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 10px 12px;
+}
+
+.hud-scan-banner:not([hidden]) ~ .hud-bottom-dock,
+.hud-custom-popover:not([hidden]) ~ .hud-bottom-dock {
+  margin-top: 0;
 }
 
 .hud-sliders-row {
@@ -237,6 +244,7 @@ body {
 
 .hud-custom-popover {
   align-self: center;
+  margin-top: auto;
   width: 100%;
   max-width: 360px;
   padding: 14px;
