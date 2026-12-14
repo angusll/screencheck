@@ -37,6 +37,7 @@ describe('VisualizerStore', () => {
       mountMode: 'stand',
       screenBottomHeightM: 0.12,
       depthOffsetM: 0,
+      lateralOffsetM: 0,
     });
     expect(store.getState().spec.id).toBe('34-21x9');
     expect(store.getState().curvature).toBe('1800R');
@@ -70,15 +71,19 @@ describe('VisualizerStore', () => {
 
     store.setDeskDepthM(0.62, true);
     store.setDepthOffsetM(0.14);
+    store.setLateralOffsetM(-0.18);
     store.togglePinGhost();
 
     expect(store.getState().deskDepthM).toBeCloseTo(0.62, 4);
     expect(store.getState().deskCalibrated).toBe(true);
     expect(store.getState().ghost?.depthOffsetM).toBeCloseTo(0.14, 4);
+    expect(store.getState().ghost?.lateralOffsetM).toBeCloseTo(-0.18, 4);
 
     store.setDepthOffsetM(0.02);
+    store.setLateralOffsetM(0.25);
     store.toggleMountMode();
     expect(store.getState().ghost?.depthOffsetM).toBeCloseTo(0.14, 4);
+    expect(store.getState().ghost?.lateralOffsetM).toBeCloseTo(-0.18, 4);
     expect(store.getState().ghost?.mountMode).toBe('stand');
 
     store.setCalibrationState('pick-back', 0.58);
@@ -87,5 +92,6 @@ describe('VisualizerStore', () => {
 
     store.resetTransform();
     expect(store.getState().depthOffsetM).toBe(0);
+    expect(store.getState().lateralOffsetM).toBe(0);
   });
 });

@@ -488,6 +488,17 @@ describe('arController & deskPreview', () => {
       expect(store.getState().deskCalibrated).toBe(true);
       expect(store.getState().deskDepthM).toBeCloseTo(0.65, 2);
       expect(store.getState().arStatus).toBe('placed');
+
+      // Dragging on the AR viewport after calibration slides monitor left/right and forward/back
+      const down = new MouseEvent('pointerdown', { clientX: 100, clientY: 200, bubbles: true });
+      const move = new MouseEvent('pointermove', { clientX: 200, clientY: 250, bubbles: true });
+      const up = new MouseEvent('pointerup', { clientX: 200, clientY: 250, bubbles: true });
+      document.body.dispatchEvent(down);
+      window.dispatchEvent(move);
+      window.dispatchEvent(up);
+
+      expect(store.getState().lateralOffsetM).toBeGreaterThan(0.1);
+      expect(store.getState().depthOffsetM).toBeGreaterThan(0.05);
     } finally {
       if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
       else delete (navigator as unknown as Record<string, unknown>).xr;

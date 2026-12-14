@@ -4,6 +4,7 @@ import {
   clampDepthOffsetMeters,
   clampDeskDepthMeters,
   clampHeightMeters,
+  clampLateralOffsetMeters,
   clampYawDegrees,
   computeDeskPlacementMetrics,
   computeHorizontalFovDeg,
@@ -85,6 +86,9 @@ describe('monitors domain math', () => {
     expect(clampDeskDepthMeters(2.0)).toBe(1.2);
     expect(clampDeskDepthMeters(NaN)).toBe(0.7);
     expect(clampDepthOffsetMeters(-0.1)).toBe(0);
+    expect(clampLateralOffsetMeters(-2.5)).toBe(-1);
+    expect(clampLateralOffsetMeters(2.5)).toBe(1);
+    expect(clampLateralOffsetMeters(NaN)).toBe(0);
 
     const preset49 = MONITOR_PRESETS.find((p) => p.id === '49-32x9')!;
     const stand49 = computeMonitorMetrics(preset49, '1000R', 'stand');

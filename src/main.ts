@@ -111,6 +111,7 @@ function bootstrap(): void {
       activePlacement.clampedDepthOffsetM,
     );
     if (activeMonitorGroup) {
+      activeMonitorGroup.position.x = state.lateralOffsetM;
       activeMonitorGroup.position.z = currentMonitorLocalZ;
       activeMonitorGroup.rotation.y = yawRad;
     }
@@ -142,6 +143,7 @@ function bootstrap(): void {
         state.deskDepthM,
         state.ghost.depthOffsetM,
       );
+      ghostMonitorGroup.position.x = state.ghost.lateralOffsetM;
       ghostMonitorGroup.position.z = computeMonitorLocalZ(
         state,
         ghostPlacement.screenZFromBackEdgeM,
@@ -204,6 +206,7 @@ function bootstrap(): void {
         frame,
         currentScreenCenterLocalY,
         currentMonitorLocalZ,
+        state.lateralOffsetM,
       );
     } else {
       const distM = deskPreview.updateAndMeasureDistance(

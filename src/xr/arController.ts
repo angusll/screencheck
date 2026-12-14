@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { clampDeskDepthMeters } from '../domain/monitors';
+import {
+  clampDeskDepthMeters,
+  computeDeskPlacementMetrics,
+  computeMonitorMetrics,
+} from '../domain/monitors';
 import { disposeObject3D } from '../scene/monitorMesh';
 import type { CalibrationStage, VisualizerStore } from '../state/store';
 
@@ -36,6 +40,7 @@ export interface ArSessionController {
     frame: XRFrame | undefined,
     screenCenterOffsetY: number,
     monitorLocalZ?: number,
+    monitorLocalX?: number,
   ): void;
   getAnchorGroup(): THREE.Group;
   dispose(): void;
@@ -46,6 +51,7 @@ const MANUAL_DESK_DROP_M = 0.35;
 const SLOW_SCAN_THRESHOLD_MS = 3000;
 const MIN_CALIBRATION_SPAN_M = 0.1;
 const HIT_GRACE_MS = 1000;
+const DRAG_METERS_PER_PX = 0.0018;
 
 export function computeDeskFrameFromEdgePoints(
   frontPoint: THREE.Vector3,
@@ -215,6 +221,9 @@ export function createArSessionController(options: {
   let hasReceivedHit = false;
   let scanStartMs = 0;
   let isDraggingOnPlane = false;
+  let isViewportDragging = false;
+  let lastDragX = 0;
+  let lastDragY = 0;
   let lastReportedDistCm = -1;
   let calibrationStage: CalibrationStage = 'idle';
   let frontEdgePoint: THREE.Vector3 | null = null;
@@ -377,13 +386,66 @@ export function createArSessionController(options: {
   }
 
   function onSessionSelectStart(): void {
-    if (!activeSession || !isPlaced || calibrationStage !== 'idle') return;
+    if (!activeSession || !isPlaced || calibrationStage !== 'idle' || store.getState().deskCalibrated) {
+      return;
+    }
     isDraggingOnPlane = true;
   }
 
   function onSessionSelectEnd(): void {
     isDraggingOnPlane = false;
   }
+
+  function isHudTarget(target: EventTarget | null): boolean {
+    return (
+      target instanceof Element &&
+      Boolean(target.closest('.hud-panel, .hud-modal-backdrop'))
+    );
+  }
+
+  function onViewportPointerDown(event: PointerEvent): void {
+    if (!activeSession || !isPlaced || calibrationStage !== 'idle') return;
+    if (isHudTarget(event.target)) return;
+    isViewportDragging = true;
+    lastDragX = event.clientX;
+    lastDragY = event.clientY;
+  }
+
+  function onViewportPointerMove(event: PointerEvent): void {
+    if (!isViewportDragging || !activeSession || !isPlaced || calibrationStage !== 'idle') {
+      return;
+    }
+    const dx = event.clientX - lastDragX;
+    const dy = event.clientY - lastDragY;
+    lastDragX = event.clientX;
+    lastDragY = event.clientY;
+    if (dx === 0 && dy === 0) return;
+
+    const state = store.getState();
+    const metrics = computeMonitorMetrics(state.spec, state.curvature, state.mountMode);
+    const placement = computeDeskPlacementMetrics(
+      metrics,
+      state.mountMode,
+      state.deskDepthM,
+      state.depthOffsetM,
+    );
+    const nextLateral = state.lateralOffsetM + dx * DRAG_METERS_PER_PX;
+    const nextDepth = Math.min(
+      placement.maxForwardOffsetM,
+      Math.max(0, state.depthOffsetM + dy * DRAG_METERS_PER_PX),
+    );
+    store.setLateralOffsetM(nextLateral);
+    store.setDepthOffsetM(nextDepth);
+  }
+
+  function onViewportPointerUp(): void {
+    isViewportDragging = false;
+  }
+
+  window.addEventListener('pointerdown', onViewportPointerDown);
+  window.addEventListener('pointermove', onViewportPointerMove);
+  window.addEventListener('pointerup', onViewportPointerUp);
+  window.addEventListener('pointercancel', onViewportPointerUp);
 
   function onSessionEnd(): void {
     if (hitTestSource) {
@@ -553,6 +615,7 @@ export function createArSessionController(options: {
     frame: XRFrame | undefined,
     screenCenterOffsetY: number,
     monitorLocalZ: number = 0,
+    monitorLocalX: number = 0,
   ): void {
     if (!frame || !activeSession) return;
     const refSpace = renderer.xr.getReferenceSpace();
@@ -627,9 +690,9 @@ export function createArSessionController(options: {
 
     if (isPlaced && viewerPose) {
       anchorGroup.updateMatrixWorld(true);
-      screenCenterWorld.set(0, screenCenterOffsetY, monitorLocalZ).applyMatrix4(
-        anchorGroup.matrixWorld,
-      );
+      screenCenterWorld
+        .set(monitorLocalX, screenCenterOffsetY, monitorLocalZ)
+        .applyMatrix4(anchorGroup.matrixWorld);
       const distM = lastViewerPos.distanceTo(screenCenterWorld);
       const distCm = Math.round(distM * 100);
       if (distCm !== lastReportedDistCm) {
@@ -653,6 +716,10 @@ export function createArSessionController(options: {
       return anchorGroup;
     },
     dispose(): void {
+      window.removeEventListener('pointerdown', onViewportPointerDown);
+      window.removeEventListener('pointermove', onViewportPointerMove);
+      window.removeEventListener('pointerup', onViewportPointerUp);
+      window.removeEventListener('pointercancel', onViewportPointerUp);
       if (activeSession) {
         void activeSession.end().catch(() => {});
       }

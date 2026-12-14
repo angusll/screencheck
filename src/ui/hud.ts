@@ -26,6 +26,7 @@ function stopArPassthrough(node: HTMLElement): void {
     event.stopPropagation();
   };
   node.addEventListener('pointerdown', stop);
+  node.addEventListener('pointermove', stop);
   node.addEventListener('pointerup', stop);
   node.addEventListener('click', stop);
   node.addEventListener('beforexrselect', (event: Event) => {

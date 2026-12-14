@@ -8,6 +8,7 @@ import {
   clampDepthOffsetMeters,
   clampDeskDepthMeters,
   clampHeightMeters,
+  clampLateralOffsetMeters,
   clampYawDegrees,
   sanitizeCustomSpec,
 } from '../domain/monitors';
@@ -28,6 +29,7 @@ export interface GhostSnapshot {
   readonly mountMode: MountMode;
   readonly screenBottomHeightM: number;
   readonly depthOffsetM: number;
+  readonly lateralOffsetM: number;
 }
 
 export interface VisualizerState {
@@ -39,6 +41,7 @@ export interface VisualizerState {
   readonly deskDepthM: number;
   readonly deskCalibrated: boolean;
   readonly depthOffsetM: number;
+  readonly lateralOffsetM: number;
   readonly calibrationStage: CalibrationStage;
   readonly liveMeasureDistanceM: number | null;
   readonly calibrationHint: string | null;
@@ -62,6 +65,7 @@ export interface VisualizerStore {
   setYawDeg(yawDeg: unknown): void;
   setDeskDepthM(depthM: unknown, calibrated?: boolean): void;
   setDepthOffsetM(offsetM: unknown): void;
+  setLateralOffsetM(offsetM: unknown): void;
   setCalibrationState(
     stage: CalibrationStage,
     liveDistanceM?: number | null,
@@ -89,6 +93,7 @@ export function createVisualizerStore(): VisualizerStore {
     deskDepthM: DEFAULT_DESK_DEPTH_M,
     deskCalibrated: false,
     depthOffsetM: 0,
+    lateralOffsetM: 0,
     calibrationStage: 'idle',
     liveMeasureDistanceM: null,
     calibrationHint: null,
@@ -162,6 +167,7 @@ export function createVisualizerStore(): VisualizerStore {
         mountMode: state.mountMode,
         screenBottomHeightM: state.screenBottomHeightM,
         depthOffsetM: state.depthOffsetM,
+        lateralOffsetM: state.lateralOffsetM,
       });
       update({ ghost: snapshot });
     },
@@ -187,6 +193,10 @@ export function createVisualizerStore(): VisualizerStore {
 
     setDepthOffsetM(offsetM: unknown): void {
       update({ depthOffsetM: clampDepthOffsetMeters(offsetM) });
+    },
+
+    setLateralOffsetM(offsetM: unknown): void {
+      update({ lateralOffsetM: clampLateralOffsetMeters(offsetM) });
     },
 
     setCalibrationState(
@@ -230,6 +240,7 @@ export function createVisualizerStore(): VisualizerStore {
         screenBottomHeightM: DEFAULT_SCREEN_BOTTOM_HEIGHT_M,
         yawDeg: 0,
         depthOffsetM: 0,
+        lateralOffsetM: 0,
       });
     },
   };

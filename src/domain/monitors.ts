@@ -40,6 +40,7 @@ export const ARM_BACK_CLEARANCE_M = 0.06;
 export const MIN_FRONT_MARGIN_M = 0.05;
 
 const MAX_DEPTH_OFFSET_M = 1.0;
+const MAX_LATERAL_OFFSET_M = 1.0;
 const STAND_FRONT_CLEARANCE_M = 0.03;
 const STAND_SPINE_REAR_OFFSET_M = 0.055;
 
@@ -229,6 +230,12 @@ export function clampDepthOffsetMeters(value: unknown): number {
   const parsed = parseFiniteNumber(value);
   if (parsed === null) return 0;
   return clamp(parsed, 0, MAX_DEPTH_OFFSET_M);
+}
+
+export function clampLateralOffsetMeters(value: unknown): number {
+  const parsed = parseFiniteNumber(value);
+  if (parsed === null) return 0;
+  return clamp(parsed, -MAX_LATERAL_OFFSET_M, MAX_LATERAL_OFFSET_M);
 }
 
 export function computeBackClearanceM(
