@@ -31,9 +31,9 @@ export function buildReferenceDeskGroup(
   // Matte desk slab: top surface strictly at y = 0, z in [-safeDepthM/2, +safeDepthM/2]
   const slabGeom = new THREE.BoxGeometry(DESK_WIDTH_M, DESK_THICKNESS_M, safeDepthM);
   const slabMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2530,
-    roughness: 0.82,
-    metalness: 0.08,
+    color: 0x262421,
+    roughness: 0.78,
+    metalness: 0.06,
   });
   const slabMesh = new THREE.Mesh(slabGeom, slabMat);
   slabMesh.name = 'desk-slab';
@@ -59,9 +59,9 @@ export function buildReferenceDeskGroup(
   const gridGeom = new THREE.BufferGeometry();
   gridGeom.setAttribute('position', new THREE.Float32BufferAttribute(gridPoints, 3));
   const gridMat = new THREE.LineBasicMaterial({
-    color: 0x334155,
+    color: 0x44403b,
     transparent: true,
-    opacity: 0.7,
+    opacity: 0.48,
   });
   const gridLines = new THREE.LineSegments(gridGeom, gridMat);
   gridLines.name = 'desk-grid';
@@ -72,7 +72,7 @@ export function buildReferenceDeskGroup(
   const matZ = halfD - matDepth / 2 - 0.03;
   const matGeom = new THREE.BoxGeometry(0.8, 0.003, matDepth);
   const matMaterial = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
+    color: 0x161514,
     roughness: 0.95,
     metalness: 0.02,
   });
@@ -85,9 +85,9 @@ export function buildReferenceDeskGroup(
   const kbZ = Math.min(halfD - 0.1, matZ + 0.02);
   const kbGeom = new THREE.BoxGeometry(0.36, 0.016, 0.14);
   const kbMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.6,
-    metalness: 0.25,
+    color: 0x3a3835,
+    roughness: 0.55,
+    metalness: 0.32,
   });
   const keyboard = new THREE.Mesh(kbGeom, kbMat);
   keyboard.name = 'reference-keyboard';

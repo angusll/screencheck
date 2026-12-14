@@ -130,21 +130,28 @@ export function createScreenTexture(
   }
 
   if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, widthPx, heightPx);
-    grad.addColorStop(0, '#0b1324');
-    grad.addColorStop(0.5, '#13203a');
-    grad.addColorStop(1, '#0d172a');
+    const grad = ctx.createRadialGradient(
+      widthPx * 0.5,
+      heightPx * 0.45,
+      widthPx * 0.06,
+      widthPx * 0.5,
+      heightPx * 0.5,
+      widthPx * 0.72,
+    );
+    grad.addColorStop(0, '#1a1917');
+    grad.addColorStop(0.55, '#131211');
+    grad.addColorStop(1, '#0d0d0c');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, widthPx, heightPx);
 
-    // 10 cm metric grid
+    // 10 cm architectural drafting grid
     const pxPerMeterX = widthPx / metrics.activeWidthM;
     const pxPerMeterY = heightPx / metrics.activeHeightM;
     const stepX = pxPerMeterX * 0.1;
     const stepY = pxPerMeterY * 0.1;
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(244, 242, 237, 0.075)';
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     for (let x = widthPx / 2; x <= widthPx; x += stepX) {
       ctx.moveTo(x, 0);
@@ -164,46 +171,70 @@ export function createScreenTexture(
     }
     ctx.stroke();
 
-    // Active screen border
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, widthPx - 8, heightPx - 8);
+    // Active screen hairline border
+    ctx.strokeStyle = 'rgba(244, 242, 237, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(3, 3, widthPx - 6, heightPx - 6);
 
-    // Center crosshair
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    // Precision optical corner registration marks
+    const mark = Math.max(18, Math.round(Math.min(widthPx, heightPx) * 0.055));
+    const pad = 18;
+    ctx.strokeStyle = 'rgba(232, 122, 62, 0.78)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(pad, pad + mark);
+    ctx.lineTo(pad, pad);
+    ctx.lineTo(pad + mark, pad);
+    // Top-right
+    ctx.moveTo(widthPx - pad - mark, pad);
+    ctx.lineTo(widthPx - pad, pad);
+    ctx.lineTo(widthPx - pad, pad + mark);
+    // Bottom-left
+    ctx.moveTo(pad, heightPx - pad - mark);
+    ctx.lineTo(pad, heightPx - pad);
+    ctx.lineTo(pad + mark, heightPx - pad);
+    // Bottom-right
+    ctx.moveTo(widthPx - pad - mark, heightPx - pad);
+    ctx.lineTo(widthPx - pad, heightPx - pad);
+    ctx.lineTo(widthPx - pad, heightPx - pad - mark);
+    ctx.stroke();
+
+    // Subtle center reticle crosshair
+    ctx.strokeStyle = 'rgba(244, 242, 237, 0.22)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(widthPx / 2 - 20, heightPx / 2);
-    ctx.lineTo(widthPx / 2 + 20, heightPx / 2);
-    ctx.moveTo(widthPx / 2, heightPx / 2 - 20);
-    ctx.lineTo(widthPx / 2, heightPx / 2 + 20);
+    ctx.moveTo(widthPx / 2 - 16, heightPx / 2);
+    ctx.lineTo(widthPx / 2 + 16, heightPx / 2);
+    ctx.moveTo(widthPx / 2, heightPx / 2 - 16);
+    ctx.lineTo(widthPx / 2, heightPx / 2 + 16);
     ctx.stroke();
 
     // Spec typography
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#f4f2ed';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const titleSize = Math.round(Math.min(72, heightPx * 0.16));
-    ctx.font = `700 ${titleSize}px system-ui, -apple-system, sans-serif`;
-    ctx.fillText(spec.label, widthPx / 2, heightPx * 0.44);
+    ctx.font = `600 ${titleSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(spec.label, widthPx / 2, heightPx * 0.43);
 
     const wCm = metersToCm(metrics.activeWidthM).toFixed(1);
     const hCm = metersToCm(metrics.activeHeightM).toFixed(1);
     const wIn = metersToInches(metrics.activeWidthM).toFixed(1);
     const hIn = metersToInches(metrics.activeHeightM).toFixed(1);
-    const subSize = Math.round(Math.min(30, heightPx * 0.075));
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = `500 ${subSize}px system-ui, -apple-system, sans-serif`;
+    const subSize = Math.round(Math.min(28, heightPx * 0.07));
+    ctx.fillStyle = '#a8a49c';
+    ctx.font = `500 ${subSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     ctx.fillText(
-      `Active: ${wCm} × ${hCm} cm  (${wIn}" × ${hIn}")`,
+      `${wCm} × ${hCm} cm  ·  ${wIn}" × ${hIn}"`,
       widthPx / 2,
-      heightPx * 0.6,
+      heightPx * 0.59,
     );
 
     const badgeText = curvature === 'flat' ? 'FLAT · 1:1 SCALE' : `${curvature} CURVED · 1:1 SCALE`;
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = `600 ${Math.round(subSize * 0.85)}px system-ui, -apple-system, sans-serif`;
-    ctx.fillText(badgeText, widthPx / 2, heightPx * 0.74);
+    ctx.fillStyle = '#e87a3e';
+    ctx.font = `600 ${Math.round(subSize * 0.82)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.fillText(badgeText, widthPx / 2, heightPx * 0.73);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -221,18 +252,18 @@ export function buildMonitorGroup(config: MonitorRenderConfig): THREE.Group {
   const activeOffsetY = (metrics.bezelBottomM - metrics.bezelTopSideM) / 2;
 
   const chassisMaterial = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.45,
-    metalness: 0.35,
+    color: 0x1c1c1b,
+    roughness: 0.42,
+    metalness: 0.38,
   });
 
   const screenTexture = createScreenTexture(config.spec, metrics, config.curvature);
   const screenMaterial = new THREE.MeshStandardMaterial({
     map: screenTexture,
-    roughness: 0.25,
-    metalness: 0.05,
-    emissive: new THREE.Color(0x0b1628),
-    emissiveIntensity: 0.35,
+    roughness: 0.24,
+    metalness: 0.06,
+    emissive: new THREE.Color(0x141312),
+    emissiveIntensity: 0.3,
   });
 
   if (metrics.curvatureRadiusM === null) {
@@ -275,9 +306,9 @@ export function buildMonitorGroup(config: MonitorRenderConfig): THREE.Group {
   }
 
   const hardwareMaterial = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.4,
-    metalness: 0.55,
+    color: 0x2e2d2b,
+    roughness: 0.38,
+    metalness: 0.58,
   });
 
   if (config.mountMode === 'stand') {
@@ -310,7 +341,7 @@ export function buildMonitorGroup(config: MonitorRenderConfig): THREE.Group {
     neckMesh.position.set(0, spineTopY, -metrics.panelThicknessM - neckDepth / 2 + 0.005);
     group.add(neckMesh);
 
-    group.add(createStandFootprintLoop(metrics, 0x38bdf8, 0.001, 0.9));
+    group.add(createStandFootprintLoop(metrics, 0xe87a3e, 0.001, 0.9));
   } else {
     const vesaSize = Math.min(0.1, metrics.outerHeightM * 0.6);
     const vesaDepth = 0.022;
@@ -353,9 +384,9 @@ export function buildGhostGroup(snapshot: GhostSnapshot): THREE.Group {
   shellGeom.dispose();
 
   const wireMaterial = new THREE.LineBasicMaterial({
-    color: 0x38bdf8,
+    color: 0xe87a3e,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
   });
 
   const wireMesh = new THREE.LineSegments(edgesGeom, wireMaterial);
@@ -368,7 +399,7 @@ export function buildGhostGroup(snapshot: GhostSnapshot): THREE.Group {
   group.add(wireMesh);
 
   if (snapshot.mountMode === 'stand') {
-    const footprint = createStandFootprintLoop(metrics, 0x38bdf8, 0.002, 0.85);
+    const footprint = createStandFootprintLoop(metrics, 0xe87a3e, 0.002, 0.85);
     footprint.name = 'ghost-stand-footprint';
     group.add(footprint);
   }

@@ -8,7 +8,7 @@ import {
   metersToInches,
 } from '../domain/monitors';
 import type { VisualizerState, VisualizerStore } from '../state/store';
-import { clearChildren, el } from './dom';
+import { clearChildren, el, svgIcon } from './dom';
 
 export interface HudActions {
   onToggleAr(): void;
@@ -20,6 +20,46 @@ export interface HudActions {
 }
 
 const ASPECT_OPTIONS: readonly AspectRatioKey[] = ['16:9', '16:10', '21:9', '32:9'];
+
+// Minimal 1.75px optical/hardware vector glyphs
+const ICONS = {
+  arCube: [
+    'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z',
+    'M12 12l8-4.5',
+    'M12 12v9',
+    'M12 12L4 7.5',
+  ],
+  ruler: [
+    'M3 16.5L16.5 3l4.5 4.5L7.5 21 3 16.5z',
+    'M14 5.5l2 2',
+    'M10.5 9l2 2',
+    'M7 12.5l2 2',
+  ],
+  crosshair: [
+    'M12 3v3',
+    'M12 18v3',
+    'M3 12h3',
+    'M18 12h3',
+    'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
+  ],
+  reset: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
+  help: [
+    'M9.5 9a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2.2-2.3 3.7',
+    'M12 17.5h.01',
+  ],
+  ghost: [
+    'M5 7h10v8H5z',
+    'M9 15v2h10V9h-2',
+  ],
+  curve: ['M3 8c4.5 4 13.5 4 18 0', 'M3 16c4.5 4 13.5 4 18 0', 'M3 8v8', 'M21 8v8'],
+  mount: ['M4 5h16v10H4z', 'M12 15v4', 'M8 19h8'],
+  sliders: [
+    'M4 7h16',
+    'M4 17h16',
+    'M9 4v6',
+    'M15 14v6',
+  ],
+} as const;
 
 function stopArPassthrough(node: HTMLElement): void {
   const stop = (event: Event): void => {
@@ -34,6 +74,12 @@ function stopArPassthrough(node: HTMLElement): void {
   });
 }
 
+function setSliderFill(input: HTMLInputElement, value: number, min: number, max: number): void {
+  const span = Math.max(1e-6, max - min);
+  const pct = Math.max(0, Math.min(100, ((value - min) / span) * 100));
+  input.style.setProperty('--pct', `${pct.toFixed(1)}%`);
+}
+
 export function createHud(
   overlayRoot: HTMLElement,
   store: VisualizerStore,
@@ -41,50 +87,65 @@ export function createHud(
 ): { destroy(): void } {
   clearChildren(overlayRoot);
 
-  // Top bar elements
+  // Top instrument bar
   const titleEl = el('div', { class: 'hud-title' });
-  const dimsEl = el('div', { class: 'hud-dims' });
-  const ergoEl = el('div', { class: 'hud-ergo' });
-  const ghostBadgeEl = el('div', { class: 'hud-ghost-badge' });
+  const curveChipEl = el('span', { class: 'hud-chip' });
+  const mountChipEl = el('span', { class: 'hud-chip' });
+  const ghostBadgeEl = el('span', { class: 'hud-chip hud-chip--accent hud-ghost-badge' });
   ghostBadgeEl.hidden = true;
 
+  const dimsEl = el('div', { class: 'hud-dims' });
+  const ergoEl = el('div', { class: 'hud-ergo' });
+
+  const arBtnLabel = el('span', {}, ['Start AR']);
   const arBtn = el(
     'button',
     { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'toggle-ar' },
-    ['Start AR'],
+    [svgIcon(ICONS.arCube), arBtnLabel],
   );
+
   const calibrateBtn = el(
     'button',
     { type: 'button', class: 'hud-btn', 'data-action': 'start-calibration' },
-    ['Calibrate Desk'],
+    [svgIcon(ICONS.ruler), el('span', {}, ['Calibrate Desk'])],
   );
   calibrateBtn.hidden = true;
 
   const reanchorBtn = el(
     'button',
     { type: 'button', class: 'hud-btn', 'data-action': 'reanchor' },
-    ['Re-place'],
+    [svgIcon(ICONS.crosshair), el('span', {}, ['Re-place'])],
   );
   reanchorBtn.hidden = true;
 
   const resetBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'reset-transform' },
-    ['Reset'],
+    {
+      type: 'button',
+      class: 'hud-btn hud-btn--subtle',
+      'data-action': 'reset-transform',
+      title: 'Reset position and rotation',
+    },
+    [svgIcon(ICONS.reset), el('span', { class: 'hud-btn-label' }, ['Reset'])],
   );
+
   const helpBtn = el(
     'button',
     {
       type: 'button',
-      class: 'hud-btn hud-btn--icon',
+      class: 'hud-btn hud-btn--icon hud-btn--subtle',
       'data-action': 'open-help',
       'aria-label': 'Pixel 11 Pro AR setup help',
+      title: 'AR Setup Guide',
     },
-    ['?'],
+    [svgIcon(ICONS.help)],
   );
 
   const topBar = el('header', { class: 'hud-panel hud-top-bar' }, [
-    el('div', { class: 'hud-readout' }, [titleEl, dimsEl, ergoEl, ghostBadgeEl]),
+    el('div', { class: 'hud-readout' }, [
+      el('div', { class: 'hud-title-row' }, [titleEl, curveChipEl, mountChipEl, ghostBadgeEl]),
+      el('div', { class: 'hud-telemetry-row' }, [dimsEl, ergoEl]),
+    ]),
     el('div', { class: 'hud-top-actions' }, [arBtn, calibrateBtn, reanchorBtn, resetBtn, helpBtn]),
   ]);
   stopArPassthrough(topBar);
@@ -99,7 +160,10 @@ export function createHud(
   manualAheadBtn.hidden = true;
 
   const scanBanner = el('section', { class: 'hud-panel hud-scan-banner' }, [
-    scanPromptText,
+    el('div', { class: 'hud-scan-status' }, [
+      el('span', { class: 'hud-pulse-dot', 'aria-hidden': 'true' }),
+      scanPromptText,
+    ]),
     manualAheadBtn,
   ]);
   scanBanner.hidden = true;
@@ -107,7 +171,7 @@ export function createHud(
 
   // Center 2-point desk calibration prompt
   const calPromptText = el('p', { class: 'hud-scan-text' });
-  const calHintText = el('p', { class: 'hud-ghost-badge' });
+  const calHintText = el('p', { class: 'hud-cal-hint' });
   calHintText.hidden = true;
   const calCaptureBtn = el(
     'button',
@@ -117,18 +181,21 @@ export function createHud(
   calCaptureBtn.hidden = true;
   const calCancelBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'cancel-calibration' },
+    { type: 'button', class: 'hud-btn hud-btn--subtle', 'data-action': 'cancel-calibration' },
     ['Cancel'],
   );
   const calBanner = el('section', { class: 'hud-panel hud-scan-banner' }, [
-    calPromptText,
+    el('div', { class: 'hud-scan-status' }, [
+      el('span', { class: 'hud-pulse-dot hud-pulse-dot--amber', 'aria-hidden': 'true' }),
+      calPromptText,
+    ]),
     calHintText,
     el('div', { class: 'hud-calibration-actions' }, [calCaptureBtn, calCancelBtn]),
   ]);
   calBanner.hidden = true;
   stopArPassthrough(calBanner);
 
-  // Sliders (height, yaw, depth offset, and desktop desk depth)
+  // Precision sliders (height, depth offset, yaw, and desktop desk depth)
   const heightValueEl = el('span', { class: 'hud-slider-val' });
   const heightInput = el('input', {
     type: 'range',
@@ -172,51 +239,55 @@ export function createHud(
     'aria-label': 'Virtual desk depth in centimeters',
     'data-control': 'desk-depth',
   });
-  const deskDepthLabel = el('label', { class: 'hud-slider-label' }, [
-    el('span', {}, ['Desk ']),
-    deskDepthValueEl,
-    deskDepthInput,
-  ]);
+
+  const makeSliderField = (
+    name: string,
+    valEl: HTMLElement,
+    inputEl: HTMLInputElement,
+  ): HTMLLabelElement =>
+    el('label', { class: 'hud-slider-label' }, [
+      el('div', { class: 'hud-slider-header' }, [
+        el('span', { class: 'hud-slider-name' }, [name]),
+        valEl,
+      ]),
+      inputEl,
+    ]);
+
+  const deskDepthLabel = makeSliderField('Desk', deskDepthValueEl, deskDepthInput);
 
   const slidersRow = el('div', { class: 'hud-sliders-row' }, [
-    el('label', { class: 'hud-slider-label' }, [
-      el('span', {}, ['Height ']),
-      heightValueEl,
-      heightInput,
-    ]),
-    el('label', { class: 'hud-slider-label' }, [
-      el('span', {}, ['Depth ']),
-      depthOffsetValueEl,
-      depthOffsetInput,
-    ]),
-    el('label', { class: 'hud-slider-label' }, [
-      el('span', {}, ['Yaw ']),
-      yawValueEl,
-      yawInput,
-    ]),
+    makeSliderField('Height', heightValueEl, heightInput),
+    makeSliderField('Depth', depthOffsetValueEl, depthOffsetInput),
+    makeSliderField('Yaw', yawValueEl, yawInput),
     deskDepthLabel,
   ]);
 
-  // Mode toggle row
+  // Hardware mode toggle row
+  const ghostLabelEl = el('span', {}, ['Pin Ghost']);
   const ghostBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-ghost' },
-    ['Pin Ghost'],
+    { type: 'button', class: 'hud-btn hud-btn--toggle', 'data-action': 'toggle-ghost' },
+    [svgIcon(ICONS.ghost), ghostLabelEl],
   );
+
+  const curveLabelEl = el('span', {}, ['Curve: Flat']);
   const curveBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'cycle-curve' },
-    ['Curve: Flat'],
+    { type: 'button', class: 'hud-btn hud-btn--toggle', 'data-action': 'cycle-curve' },
+    [svgIcon(ICONS.curve), curveLabelEl],
   );
+
+  const mountLabelEl = el('span', {}, ['Desk Stand']);
   const mountBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-mount' },
-    ['Desk Stand'],
+    { type: 'button', class: 'hud-btn hud-btn--toggle', 'data-action': 'toggle-mount' },
+    [svgIcon(ICONS.mount), mountLabelEl],
   );
+
   const customToggleBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-custom' },
-    ['Custom'],
+    { type: 'button', class: 'hud-btn hud-btn--toggle', 'data-action': 'toggle-custom' },
+    [svgIcon(ICONS.sliders), el('span', {}, ['Custom'])],
   );
 
   const togglesRow = el('div', { class: 'hud-toggles-row' }, [
@@ -228,7 +299,11 @@ export function createHud(
 
   // Preset pill strip
   const presetButtons = new Map<string, HTMLButtonElement>();
-  const presetRow = el('div', { class: 'hud-preset-strip', role: 'group', 'aria-label': 'Monitor size presets' });
+  const presetRow = el('div', {
+    class: 'hud-preset-strip',
+    role: 'group',
+    'aria-label': 'Monitor size presets',
+  });
   for (const preset of MONITOR_PRESETS) {
     const btn = el(
       'button',
@@ -273,22 +348,26 @@ export function createHud(
   );
   const customCancelBtn = el(
     'button',
-    { type: 'button', class: 'hud-btn', 'data-action': 'cancel-custom' },
+    { type: 'button', class: 'hud-btn hud-btn--subtle', 'data-action': 'cancel-custom' },
     ['Cancel'],
   );
   const customForm = el('form', { class: 'hud-custom-form' }, [
-    el('label', { class: 'hud-field' }, [el('span', {}, ['Diagonal (15"–65")']), diagInput]),
-    el('label', { class: 'hud-field' }, [el('span', {}, ['Aspect Ratio']), aspectSelect]),
-    el('div', { class: 'hud-custom-actions' }, [customApplyBtn, customCancelBtn]),
+    el('div', { class: 'hud-popover-title' }, ['Custom Monitor Spec']),
+    el('div', { class: 'hud-custom-grid' }, [
+      el('label', { class: 'hud-field' }, [el('span', {}, ['Diagonal (15"–65")']), diagInput]),
+      el('label', { class: 'hud-field' }, [el('span', {}, ['Aspect Ratio']), aspectSelect]),
+    ]),
+    el('div', { class: 'hud-custom-actions' }, [customCancelBtn, customApplyBtn]),
   ]);
   const customPopover = el('div', { class: 'hud-panel hud-custom-popover' }, [customForm]);
   customPopover.hidden = true;
   stopArPassthrough(customPopover);
 
+  // Cohesive bottom spatial dock (presets → precision sliders → mode toggles)
   const bottomDock = el('footer', { class: 'hud-panel hud-bottom-dock' }, [
+    presetRow,
     slidersRow,
     togglesRow,
-    presetRow,
   ]);
   stopArPassthrough(bottomDock);
 
@@ -297,7 +376,7 @@ export function createHud(
   const closeHelpBtn = el(
     'button',
     { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'close-help' },
-    ['Close'],
+    ['Done'],
   );
   const helpDialog = el(
     'div',
@@ -308,7 +387,10 @@ export function createHud(
       'aria-label': 'Pixel 11 Pro WebXR Setup',
     },
     [
-      el('h2', { class: 'hud-modal-title' }, ['Pixel 11 Pro AR Setup']),
+      el('div', { class: 'hud-modal-header' }, [
+        el('span', { class: 'hud-modal-eyebrow' }, ['WEBXR / ARCORE']),
+        el('h2', { class: 'hud-modal-title' }, ['Pixel 11 Pro AR Setup']),
+      ]),
       modalStatusNote,
       el('ol', { class: 'hud-modal-steps' }, [
         el('li', {}, [
@@ -378,6 +460,17 @@ export function createHud(
       store.setHelpModalOpen(false);
     }
   });
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    const state = store.getState();
+    if (state.helpModalOpen) {
+      store.setHelpModalOpen(false);
+    } else if (state.customPopoverOpen) {
+      store.setCustomPopoverOpen(false);
+    }
+  };
+  window.addEventListener('keydown', handleKeyDown);
 
   manualAheadBtn.addEventListener('click', () => {
     actions.onPlaceManualAhead();
@@ -453,7 +546,10 @@ export function createHud(
     const frontSpaceIn = metersToInches(placement.frontSpaceM).toFixed(1);
     const deskDepthCm = Math.round(metersToCm(state.deskDepthM));
 
-    titleEl.textContent = `${state.spec.label} · ${state.curvature === 'flat' ? 'Flat' : state.curvature} · ${state.mountMode === 'stand' ? 'Stand' : 'Arm'}`;
+    titleEl.textContent = state.spec.label;
+    curveChipEl.textContent = state.curvature === 'flat' ? 'Flat' : state.curvature;
+    mountChipEl.textContent = state.mountMode === 'stand' ? 'Stand' : 'Arm';
+
     dimsEl.textContent = `Screen ${activeWCm} × ${activeHCm} cm (${activeWIn}" × ${activeHIn}") · Span ${outerWCm} cm`;
 
     const frontText = `Front ${frontSpaceCm} cm (${frontSpaceIn}") · Desk ${deskDepthCm} cm`;
@@ -468,29 +564,43 @@ export function createHud(
 
     if (state.ghost !== null) {
       ghostBadgeEl.hidden = false;
-      ghostBadgeEl.textContent = `Ghost: ${state.ghost.spec.label} (${state.ghost.curvature === 'flat' ? 'Flat' : state.ghost.curvature})`;
+      ghostBadgeEl.textContent = `Ghost ${state.ghost.spec.label} (${state.ghost.curvature === 'flat' ? 'Flat' : state.ghost.curvature})`;
     } else {
       ghostBadgeEl.hidden = true;
     }
 
     // AR button state
     if (state.isArActive) {
-      arBtn.textContent = 'Exit AR';
+      arBtnLabel.textContent = 'Exit AR';
       arBtn.disabled = false;
+      arBtn.classList.add('hud-btn--danger');
+      arBtn.classList.remove('hud-btn--primary');
     } else if (state.arStatus === 'ready') {
-      arBtn.textContent = 'Start AR';
+      arBtnLabel.textContent = 'Start AR';
       arBtn.disabled = false;
+      arBtn.classList.add('hud-btn--primary');
+      arBtn.classList.remove('hud-btn--danger');
     } else if (state.arStatus === 'insecure-context') {
-      arBtn.textContent = 'AR Setup (HTTPS)';
+      arBtnLabel.textContent = 'AR Setup (HTTPS)';
       arBtn.disabled = false;
+      arBtn.classList.add('hud-btn--primary');
+      arBtn.classList.remove('hud-btn--danger');
     } else {
-      arBtn.textContent = '3D Preview';
+      arBtnLabel.textContent = '3D Preview';
       arBtn.disabled = true;
+      arBtn.classList.remove('hud-btn--primary', 'hud-btn--danger');
     }
 
     calibrateBtn.hidden = !state.isArActive;
-    calibrateBtn.classList.toggle('hud-btn--active', state.calibrationStage !== 'idle' || state.deskCalibrated);
-    reanchorBtn.hidden = !(state.isArActive && state.arStatus === 'placed' && state.calibrationStage === 'idle');
+    calibrateBtn.classList.toggle(
+      'hud-btn--active',
+      state.calibrationStage !== 'idle' || state.deskCalibrated,
+    );
+    reanchorBtn.hidden = !(
+      state.isArActive &&
+      state.arStatus === 'placed' &&
+      state.calibrationStage === 'idle'
+    );
 
     // AR calibration banner vs normal scan banner
     const isCalibrating = state.isArActive && state.calibrationStage !== 'idle';
@@ -528,40 +638,51 @@ export function createHud(
     const heightCm = Math.round(metersToCm(state.screenBottomHeightM));
     heightInput.value = String(heightCm);
     heightValueEl.textContent = `${heightCm} cm`;
+    setSliderFill(heightInput, heightCm, 5, 35);
 
     const maxDepthOffsetCm = Math.max(0, Math.round(metersToCm(placement.maxForwardOffsetM)));
     const depthOffsetCm = Math.round(metersToCm(placement.clampedDepthOffsetM));
     depthOffsetInput.max = String(maxDepthOffsetCm);
     depthOffsetInput.value = String(depthOffsetCm);
     depthOffsetValueEl.textContent = depthOffsetCm === 0 ? 'Flush' : `+${depthOffsetCm} cm`;
+    setSliderFill(depthOffsetInput, depthOffsetCm, 0, Math.max(1, maxDepthOffsetCm));
 
     const yawRounded = Math.round(state.yawDeg);
     yawInput.value = String(yawRounded);
     yawValueEl.textContent = `${yawRounded}°`;
+    setSliderFill(yawInput, yawRounded, -180, 180);
 
     deskDepthLabel.hidden = state.isArActive;
     deskDepthInput.hidden = state.isArActive;
     deskDepthInput.value = String(deskDepthCm);
     deskDepthValueEl.textContent = `${deskDepthCm} cm`;
+    setSliderFill(deskDepthInput, deskDepthCm, 40, 120);
 
     // Mode buttons
-    ghostBtn.textContent = state.ghost ? 'Unpin Ghost' : 'Pin Ghost';
-    ghostBtn.classList.toggle('hud-btn--active', state.ghost !== null);
+    const ghostActive = state.ghost !== null;
+    ghostLabelEl.textContent = ghostActive ? 'Unpin Ghost' : 'Pin Ghost';
+    ghostBtn.classList.toggle('hud-btn--active', ghostActive);
+    ghostBtn.setAttribute('aria-pressed', String(ghostActive));
 
-    curveBtn.textContent = `Curve: ${state.curvature === 'flat' ? 'Flat' : state.curvature}`;
-    curveBtn.classList.toggle('hud-btn--active', state.curvature !== 'flat');
+    const curveActive = state.curvature !== 'flat';
+    curveLabelEl.textContent = `Curve: ${state.curvature === 'flat' ? 'Flat' : state.curvature}`;
+    curveBtn.classList.toggle('hud-btn--active', curveActive);
+    curveBtn.setAttribute('aria-pressed', String(curveActive));
 
-    mountBtn.textContent = state.mountMode === 'stand' ? 'Desk Stand' : 'Floating Arm';
-    mountBtn.classList.toggle('hud-btn--active', state.mountMode === 'arm');
+    const armActive = state.mountMode === 'arm';
+    mountLabelEl.textContent = armActive ? 'Floating Arm' : 'Desk Stand';
+    mountBtn.classList.toggle('hud-btn--active', armActive);
+    mountBtn.setAttribute('aria-pressed', String(armActive));
 
-    customToggleBtn.classList.toggle(
-      'hud-btn--active',
-      state.customPopoverOpen || state.spec.id === 'custom',
-    );
+    const customActive = state.customPopoverOpen || state.spec.id === 'custom';
+    customToggleBtn.classList.toggle('hud-btn--active', customActive);
+    customToggleBtn.setAttribute('aria-expanded', String(state.customPopoverOpen));
     customPopover.hidden = !state.customPopoverOpen;
 
     for (const [presetId, btn] of presetButtons.entries()) {
-      btn.classList.toggle('hud-pill--active', state.spec.id === presetId);
+      const isSelected = state.spec.id === presetId;
+      btn.classList.toggle('hud-pill--active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
     }
 
     // Help modal
@@ -583,6 +704,7 @@ export function createHud(
 
   return {
     destroy(): void {
+      window.removeEventListener('keydown', handleKeyDown);
       unsubscribe();
       clearChildren(overlayRoot);
     },

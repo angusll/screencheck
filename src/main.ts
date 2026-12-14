@@ -29,18 +29,20 @@ function bootstrap(): void {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
   renderer.xr.enabled = true;
   canvasContainer.appendChild(renderer.domElement);
 
-  // Neutral studio lighting that reads cleanly in both AR passthrough and 3D desk preview
-  const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.15);
+  // Neutral warm studio lighting that reads cleanly in both AR passthrough and 3D desk preview
+  const hemiLight = new THREE.HemisphereLight(0xf5f2ec, 0x262421, 1.05);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+  const keyLight = new THREE.DirectionalLight(0xfff8f0, 1.25);
   keyLight.position.set(1.2, 2.2, 1.6);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+  const rimLight = new THREE.DirectionalLight(0xd6d1c9, 0.48);
   rimLight.position.set(-1.5, 1.4, -1.2);
   scene.add(rimLight);
 
