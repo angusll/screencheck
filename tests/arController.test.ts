@@ -433,7 +433,7 @@ describe('arController & deskPreview', () => {
     preview.dispose();
   });
 
-  it('uses recent hit grace window when reticle flickers at desk edge and surfaces hint when no surface is locked', async () => {
+  it('falls back to 6-DOF phone pose for Set Front/Back Edge when no hit-test ring is locked', async () => {
     const mockSession = createMockXrSession();
     const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
     Object.defineProperty(navigator, 'xr', {
@@ -465,40 +465,29 @@ describe('arController & deskPreview', () => {
       await ctrl.startSession();
       ctrl.startDeskCalibration();
 
-      // Tapping Set Front Edge before any surface hit surfaces a helpful hint
-      expect(ctrl.captureCalibrationPoint()).toBe(false);
-      expect(store.getState().calibrationHint).toBeTruthy();
+      const makeNoHitFrame = (x: number, y: number, z: number) =>
+        ({
+          getViewerPose: () => ({
+            transform: { position: { x, y, z }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+          }),
+          getHitTestResults: () => [],
+        }) as unknown as XRFrame;
 
-      const now = performance.now();
-      const hitFrame = {
-        getViewerPose: () => ({
-          transform: { position: { x: 0, y: 1.15, z: 0.5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
-        }),
-        getHitTestResults: () => [
-          {
-            getPose: () => ({
-              transform: {
-                position: { x: 0, y: 0.75, z: 0.3 },
-                matrix: new THREE.Matrix4().makeTranslation(0, 0.75, 0.3).elements,
-              },
-            }),
-          },
-        ],
-      } as unknown as XRFrame;
-      const emptyFrame = {
-        getViewerPose: () => ({
-          transform: { position: { x: 0, y: 1.15, z: 0.5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
-        }),
-        getHitTestResults: () => [],
-      } as unknown as XRFrame;
-
-      // Hit locks, then flickers off 100 ms later right as user taps Set Front Edge
-      ctrl.handleFrame(now, hitFrame, 0.3);
-      ctrl.handleFrame(now + 100, emptyFrame, 0.3);
-
+      // Hold phone at front edge of desk (no hit-test ring at all) -> Set Front Edge succeeds!
+      ctrl.handleFrame(100, makeNoHitFrame(0, 0.9, 0.35), 0.3);
       expect(ctrl.captureCalibrationPoint()).toBe(true);
       expect(store.getState().calibrationStage).toBe('pick-back');
-      expect(store.getState().calibrationHint).toBeNull();
+
+      // Move phone 65 cm straight to back edge -> live tape distance updates!
+      ctrl.handleFrame(200, makeNoHitFrame(0, 0.9, -0.3), 0.3);
+      expect(store.getState().liveMeasureDistanceM).toBeCloseTo(0.65, 2);
+
+      // Tap Set Back Edge -> completes calibration & places monitor at back edge!
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().calibrationStage).toBe('idle');
+      expect(store.getState().deskCalibrated).toBe(true);
+      expect(store.getState().deskDepthM).toBeCloseTo(0.65, 2);
+      expect(store.getState().arStatus).toBe('placed');
     } finally {
       if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
       else delete (navigator as unknown as Record<string, unknown>).xr;

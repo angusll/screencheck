@@ -499,14 +499,14 @@ export function createHud(
     calHintText.textContent = state.calibrationHint ?? '';
     if (state.calibrationStage === 'pick-front') {
       calPromptText.textContent =
-        "Aim the ring at your desk's front edge, then tap Set Front Edge.";
+        "Aim the ring (or hold phone) at your desk's front edge, then tap Set Front Edge.";
       calCaptureBtn.textContent = 'Set Front Edge';
     } else if (state.calibrationStage === 'pick-back') {
       const liveDistText =
         state.liveMeasureDistanceM !== null
           ? `Depth: ${Math.round(metersToCm(state.liveMeasureDistanceM))} cm (${metersToInches(state.liveMeasureDistanceM).toFixed(1)}") — `
           : '';
-      calPromptText.textContent = `${liveDistText}Aim at your desk's back edge, then tap Set Back Edge.`;
+      calPromptText.textContent = `${liveDistText}Move to your desk's back edge, then tap Set Back Edge.`;
       calCaptureBtn.textContent = 'Set Back Edge';
     }
 

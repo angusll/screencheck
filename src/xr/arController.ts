@@ -277,29 +277,42 @@ export function createArSessionController(options: {
     store.setCalibrationState('pick-front', null);
   }
 
+  function getCalibrationPoint(target: THREE.Vector3): void {
+    if (reticle.visible) {
+      target.setFromMatrixPosition(reticle.matrix);
+      return;
+    }
+    if (lastValidHitTimeMs > 0 && performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS) {
+      target.copy(lastValidHitPos);
+      return;
+    }
+    // 6-DOF phone-pose fallback for glossy/dark desks without hit-test planes
+    const deskY = isPlaced ? anchorGroup.position.y : lastViewerPos.y - 0.18;
+    target.set(lastViewerPos.x, deskY, lastViewerPos.z);
+  }
+
+  function updateLiveTapeToPoint(point: THREE.Vector3): void {
+    if (!frontEdgePoint) return;
+    const posAttr = tapeLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+    posAttr.setXYZ(0, frontEdgePoint.x, frontEdgePoint.y + 0.003, frontEdgePoint.z);
+    posAttr.setXYZ(1, point.x, point.y + 0.003, point.z);
+    posAttr.needsUpdate = true;
+    tapeLine.visible = true;
+
+    const distM = Math.hypot(point.x - frontEdgePoint.x, point.z - frontEdgePoint.z);
+    const distCm = Math.round(distM * 100);
+    if (distCm !== lastMeasuredCm) {
+      lastMeasuredCm = distCm;
+      store.setCalibrationState('pick-back', distM, null);
+    }
+  }
+
   function captureCalibrationPoint(): boolean {
     if (!activeSession || calibrationStage === 'idle') {
       return false;
     }
 
-    const hasFreshHit =
-      reticle.visible ||
-      (lastValidHitTimeMs > 0 && performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS);
-
-    if (!hasFreshHit) {
-      store.setCalibrationState(
-        calibrationStage,
-        store.getState().liveMeasureDistanceM,
-        'No desk surface locked yet — aim slightly onto the desk top until the blue ring appears.',
-      );
-      return false;
-    }
-
-    if (reticle.visible) {
-      reticlePosition.setFromMatrixPosition(reticle.matrix);
-    } else {
-      reticlePosition.copy(lastValidHitPos);
-    }
+    getCalibrationPoint(reticlePosition);
 
     if (calibrationStage === 'pick-front') {
       frontEdgePoint = reticlePosition.clone();
@@ -575,26 +588,7 @@ export function createArSessionController(options: {
             }
             if (calibrationStage === 'pick-back' && frontEdgePoint) {
               reticlePosition.copy(lastValidHitPos);
-              const posAttr = tapeLine.geometry.getAttribute('position') as THREE.BufferAttribute;
-              posAttr.setXYZ(0, frontEdgePoint.x, frontEdgePoint.y + 0.003, frontEdgePoint.z);
-              posAttr.setXYZ(
-                1,
-                reticlePosition.x,
-                reticlePosition.y + 0.003,
-                reticlePosition.z,
-              );
-              posAttr.needsUpdate = true;
-              tapeLine.visible = true;
-
-              const distM = Math.hypot(
-                reticlePosition.x - frontEdgePoint.x,
-                reticlePosition.z - frontEdgePoint.z,
-              );
-              const distCm = Math.round(distM * 100);
-              if (distCm !== lastMeasuredCm) {
-                lastMeasuredCm = distCm;
-                store.setCalibrationState('pick-back', distM, null);
-              }
+              updateLiveTapeToPoint(reticlePosition);
             }
           } else if (isDraggingOnPlane) {
             reticlePosition.set(
@@ -612,9 +606,16 @@ export function createArSessionController(options: {
           performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS;
         if (!withinGrace) {
           reticle.visible = false;
-          tapeLine.visible = false;
+          if (calibrationStage !== 'pick-back') {
+            tapeLine.visible = false;
+          }
         }
       }
+    }
+
+    if (calibrationStage === 'pick-back' && frontEdgePoint && !reticle.visible && viewerPose) {
+      getCalibrationPoint(reticlePosition);
+      updateLiveTapeToPoint(reticlePosition);
     }
 
     if (!isPlaced && !hasReceivedHit) {
