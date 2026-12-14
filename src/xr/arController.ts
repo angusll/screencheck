@@ -237,13 +237,21 @@ export function createArSessionController(options: {
   let lastReportedDistCm = -1;
 
   function syncOverlayDragMode(): void {
-    const canDrag = activeSession !== null && isPlaced && calibrationStage === 'idle';
+    const canDrag =
+      activeSession !== null &&
+      isPlaced &&
+      calibrationStage === 'idle' &&
+      !store.getState().arOverviewOpen;
     overlayRoot.classList.toggle('ar-drag-active', canDrag);
     if (!canDrag) {
       isViewportDragging = false;
       activePointerId = null;
     }
   }
+
+  const unsubscribeStore = store.subscribe(() => {
+    syncOverlayDragMode();
+  });
   let calibrationStage: CalibrationStage = 'idle';
   let frontEdgePoint: THREE.Vector3 | null = null;
   let lastMeasuredCm = -1;
@@ -490,13 +498,25 @@ export function createArSessionController(options: {
   }
 
   function onOverlayBeforeXrSelect(event: Event): void {
-    if (activeSession && isPlaced && calibrationStage === 'idle') {
+    if (
+      activeSession &&
+      isPlaced &&
+      calibrationStage === 'idle' &&
+      !store.getState().arOverviewOpen
+    ) {
       event.preventDefault();
     }
   }
 
   function onViewportPointerDown(event: PointerEvent): void {
-    if (!activeSession || !isPlaced || calibrationStage !== 'idle') return;
+    if (
+      !activeSession ||
+      !isPlaced ||
+      calibrationStage !== 'idle' ||
+      store.getState().arOverviewOpen
+    ) {
+      return;
+    }
     if (isHudTarget(event.target)) return;
     isViewportDragging = true;
     activePointerId = event.pointerId ?? null;
@@ -515,7 +535,13 @@ export function createArSessionController(options: {
   }
 
   function onViewportPointerMove(event: PointerEvent): void {
-    if (!isViewportDragging || !activeSession || !isPlaced || calibrationStage !== 'idle') {
+    if (
+      !isViewportDragging ||
+      !activeSession ||
+      !isPlaced ||
+      calibrationStage !== 'idle' ||
+      store.getState().arOverviewOpen
+    ) {
       return;
     }
     if (activePointerId !== null && event.pointerId !== undefined && event.pointerId !== activePointerId) {
@@ -719,6 +745,7 @@ export function createArSessionController(options: {
     syncOverlayDragMode();
     if (activeSession) {
       anchorGroup.visible = false;
+      store.setArOverviewOpen(false);
       store.setViewerDistanceM(null);
       store.setDeskDepthM(store.getState().deskDepthM, false);
       store.setCalibrationState('idle', null);
@@ -929,6 +956,7 @@ export function createArSessionController(options: {
       return anchorGroup;
     },
     dispose(): void {
+      unsubscribeStore();
       overlayRoot.removeEventListener('beforexrselect', onOverlayBeforeXrSelect);
       overlayRoot.removeEventListener('pointerdown', onViewportPointerDown);
       overlayRoot.classList.remove('ar-drag-active');

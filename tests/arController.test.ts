@@ -715,4 +715,74 @@ describe('arController & deskPreview', () => {
       else delete (navigator as unknown as Record<string, unknown>).xr;
     }
   });
+
+  it('pauses AR viewport drag while arOverviewOpen is true and closes overview on re-place', async () => {
+    const store = createVisualizerStore();
+    const scene = new THREE.Scene();
+    const overlayRoot = document.createElement('div');
+    const session = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      requestReferenceSpace: vi.fn().mockResolvedValue({}),
+      requestHitTestSource: vi.fn().mockResolvedValue({ cancel: vi.fn() }),
+      end: vi.fn().mockResolvedValue(undefined),
+    };
+    const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: {
+        isSessionSupported: vi.fn().mockResolvedValue(true),
+        requestSession: vi.fn().mockResolvedValue(session),
+      },
+    });
+    const fakeRenderer = {
+      xr: {
+        setReferenceSpaceType: vi.fn(),
+        setSession: vi.fn().mockResolvedValue(undefined),
+        getReferenceSpace: vi.fn().mockReturnValue({}),
+      },
+    } as unknown as THREE.WebGLRenderer;
+
+    try {
+      const ctrl = createArSessionController({
+        renderer: fakeRenderer,
+        scene,
+        overlayRoot,
+        store,
+      });
+      await ctrl.startSession();
+      ctrl.placeManualAhead(0.7);
+      expect(overlayRoot.classList.contains('ar-drag-active')).toBe(true);
+
+      // Opening 3D View pauses AR viewport drag
+      store.setArOverviewOpen(true);
+      expect(overlayRoot.classList.contains('ar-drag-active')).toBe(false);
+
+      const initialLateral = store.getState().lateralOffsetM;
+      const downEv = new Event('pointerdown', { bubbles: true }) as PointerEvent;
+      Object.defineProperty(downEv, 'clientX', { value: 100 });
+      Object.defineProperty(downEv, 'clientY', { value: 100 });
+      overlayRoot.dispatchEvent(downEv);
+      const moveEv = new Event('pointermove', { bubbles: true }) as PointerEvent;
+      Object.defineProperty(moveEv, 'clientX', { value: 220 });
+      Object.defineProperty(moveEv, 'clientY', { value: 100 });
+      window.dispatchEvent(moveEv);
+      expect(store.getState().lateralOffsetM).toBe(initialLateral);
+
+      // Closing 3D View restores AR viewport drag
+      store.setArOverviewOpen(false);
+      expect(overlayRoot.classList.contains('ar-drag-active')).toBe(true);
+
+      // Re-placing closes 3D View automatically
+      store.setArOverviewOpen(true);
+      expect(store.getState().arOverviewOpen).toBe(true);
+      ctrl.resetToReticleScanning();
+      expect(store.getState().arOverviewOpen).toBe(false);
+
+      ctrl.dispose();
+    } finally {
+      if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
+      else delete (navigator as unknown as Record<string, unknown>).xr;
+    }
+  });
 });
