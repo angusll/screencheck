@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeDeskPlacementMetrics, computeMonitorMetrics } from './domain/monitors';
+import { createArOverviewController } from './scene/arOverview';
 import { createDeskPreviewController } from './scene/deskPreview';
 import {
   buildGhostGroup,
@@ -7,7 +8,12 @@ import {
   disposeObject3D,
   getScreenCenterLocalY,
 } from './scene/monitorMesh';
-import { type VisualizerState, createVisualizerStore } from './state/store';
+import {
+  type ArStatus,
+  type CameraPresetKey,
+  type VisualizerState,
+  createVisualizerStore,
+} from './state/store';
 import { createHud } from './ui/hud';
 import { createArSessionController } from './xr/arController';
 
@@ -72,6 +78,35 @@ function bootstrap(): void {
   let smoothedMonitorZ = 0;
   let smoothedMonitorYawRad = 0;
   let hasInitializedPose = false;
+  let hasFramedPreview = false;
+  let lastCameraPreset: CameraPresetKey | null = null;
+  let lastArStatus: ArStatus = store.getState().arStatus;
+
+  function isMobileViewport(): boolean {
+    return (
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 768px), (pointer: coarse)').matches
+    );
+  }
+
+  function getCurrentFraming(state: VisualizerState): {
+    monitorChordWidthM: number;
+    screenCenterY: number;
+    screenZ: number;
+  } {
+    const metrics = computeMonitorMetrics(state.spec, state.curvature, state.mountMode);
+    const placement = computeDeskPlacementMetrics(
+      metrics,
+      state.mountMode,
+      state.deskDepthM,
+      state.depthOffsetM,
+    );
+    return {
+      monitorChordWidthM: metrics.chordWidthM,
+      screenCenterY: getScreenCenterLocalY(metrics, state.screenBottomHeightM),
+      screenZ: -state.deskDepthM / 2 + placement.screenZFromBackEdgeM,
+    };
+  }
 
   function computeMonitorLocalZ(
     state: VisualizerState,
@@ -175,12 +210,40 @@ function bootstrap(): void {
 
     deskPreview.setDeskDepthM(state.deskDepthM);
     deskPreview.setEnabled(!state.isArActive);
+
+    if (!hasFramedPreview || lastCameraPreset !== state.cameraPreset) {
+      hasFramedPreview = true;
+      lastCameraPreset = state.cameraPreset;
+      deskPreview.applyCameraPreset(state.cameraPreset, {
+        monitorChordWidthM: metrics.chordWidthM,
+        screenCenterY: currentScreenCenterLocalY,
+        screenZ: -state.deskDepthM / 2 + activePlacement.screenZFromBackEdgeM,
+      });
+    }
+
+    if (state.arOverviewOpen && !arOverview.isOpen()) {
+      arOverview.open(state);
+    } else if (!state.arOverviewOpen && arOverview.isOpen()) {
+      arOverview.close();
+    } else if (state.arOverviewOpen) {
+      arOverview.sync(state);
+    }
+
+    const prevArStatus = lastArStatus;
+    lastArStatus = state.arStatus;
+    if (
+      state.isArActive &&
+      state.arStatus === 'placed' &&
+      prevArStatus !== 'placed' &&
+      state.calibrationStage === 'idle' &&
+      !state.hudCollapsed &&
+      isMobileViewport()
+    ) {
+      store.setHudCollapsed(true);
+    }
   }
 
-  syncScene(store.getState());
-  store.subscribe(syncScene);
-
-  createHud(hudRoot, store, {
+  const hud = createHud(hudRoot, store, {
     onToggleAr(): void {
       if (store.getState().isArActive) {
         void arController.endSession().catch(() => {
@@ -207,7 +270,23 @@ function bootstrap(): void {
     onCancelCalibration(): void {
       arController.cancelDeskCalibration();
     },
+    onSelectCameraPreset(preset: CameraPresetKey): void {
+      store.setCameraPreset(preset);
+      const nextState = store.getState();
+      if (nextState.arOverviewOpen) {
+        arOverview.reframe(nextState);
+      } else {
+        deskPreview.applyCameraPreset(preset, getCurrentFraming(nextState));
+      }
+    },
   });
+
+  const arOverview = createArOverviewController({
+    container: hud.arOverviewContainer,
+  });
+
+  syncScene(store.getState());
+  store.subscribe(syncScene);
 
   void arController.detectSupport();
 
@@ -215,6 +294,7 @@ function bootstrap(): void {
     camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    deskPreview.handleResize(getCurrentFraming(store.getState()));
   });
 
   let lastPreviewDistCm = -1;
