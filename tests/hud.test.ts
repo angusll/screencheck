@@ -132,4 +132,67 @@ describe('HUD controls and XSS-safe DOM updates', () => {
 
     hud.destroy();
   });
+
+  it('collapses and expands HUD cleanly, exposes camera presets, and toggles in-AR 3D View safely', () => {
+    const store = createVisualizerStore();
+    const root = document.createElement('div');
+    const onSelectCameraPreset = vi.fn((preset) => store.setCameraPreset(preset));
+    const hud = createHud(root, store, { ...makeActions(), onSelectCameraPreset });
+
+    expect(hud.arOverviewContainer).toBeInstanceOf(HTMLElement);
+    expect(hud.arOverviewContainer.hidden).toBe(true);
+
+    // Collapse HUD from top bar
+    const collapseBtn = root.querySelector<HTMLButtonElement>('.hud-top-bar [data-action="toggle-hud"]')!;
+    const bottomDock = root.querySelector<HTMLElement>('.hud-bottom-dock')!;
+    const collapsedBar = root.querySelector<HTMLElement>('.hud-collapsed-bar')!;
+    expect(collapsedBar.hidden).toBe(true);
+    expect(bottomDock.hidden).toBe(false);
+
+    collapseBtn.click();
+    expect(store.getState().hudCollapsed).toBe(true);
+    expect(bottomDock.hidden).toBe(true);
+    expect(collapsedBar.hidden).toBe(false);
+    expect(collapsedBar.textContent).toContain('27"');
+    expect(collapsedBar.textContent).toContain('Front');
+
+    // Collapsed bar prevents beforexrselect
+    const collapsedXrEv = new Event('beforexrselect', { bubbles: true, cancelable: true });
+    collapsedBar.dispatchEvent(collapsedXrEv);
+    expect(collapsedXrEv.defaultPrevented).toBe(true);
+
+    // Re-expand via floating Controls button
+    const expandBtn = root.querySelector<HTMLButtonElement>('.hud-collapsed-bar [data-action="toggle-hud"]')!;
+    expandBtn.click();
+    expect(store.getState().hudCollapsed).toBe(false);
+    expect(bottomDock.hidden).toBe(false);
+
+    // Camera presets visible in 3D Preview and clickable
+    const cameraBar = root.querySelector<HTMLElement>('.hud-camera-bar')!;
+    expect(cameraBar.hidden).toBe(false);
+    const topDownBtn = root.querySelector<HTMLButtonElement>('[data-camera-preset="top-down"]')!;
+    topDownBtn.click();
+    expect(onSelectCameraPreset).toHaveBeenCalledWith('top-down');
+    expect(store.getState().cameraPreset).toBe('top-down');
+
+    // 3D View button hidden outside AR, visible inside AR
+    const overviewBtn = root.querySelector<HTMLButtonElement>('.hud-top-bar [data-action="toggle-ar-overview"]')!;
+    expect(overviewBtn.hidden).toBe(true);
+
+    store.setArSessionState(true, 'placed');
+    expect(overviewBtn.hidden).toBe(false);
+    expect(overviewBtn.textContent).toContain('3D View');
+    expect(cameraBar.hidden).toBe(true);
+
+    overviewBtn.click();
+    expect(store.getState().arOverviewOpen).toBe(true);
+    expect(overviewBtn.textContent).toContain('Back to AR');
+    expect(cameraBar.hidden).toBe(false);
+
+    // Escape closes 3D View
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(store.getState().arOverviewOpen).toBe(false);
+
+    hud.destroy();
+  });
 });

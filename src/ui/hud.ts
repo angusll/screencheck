@@ -7,7 +7,7 @@ import {
   metersToCm,
   metersToInches,
 } from '../domain/monitors';
-import type { VisualizerState, VisualizerStore } from '../state/store';
+import type { CameraPresetKey, VisualizerState, VisualizerStore } from '../state/store';
 import { clearChildren, el, svgIcon } from './dom';
 
 export interface HudActions {
@@ -17,9 +17,16 @@ export interface HudActions {
   onStartCalibration(): void;
   onCaptureCalibrationPoint(): void;
   onCancelCalibration(): void;
+  onSelectCameraPreset?(preset: CameraPresetKey): void;
 }
 
 const ASPECT_OPTIONS: readonly AspectRatioKey[] = ['16:9', '16:10', '21:9', '32:9'];
+const CAMERA_PRESET_OPTIONS: ReadonlyArray<{ readonly id: CameraPresetKey; readonly label: string }> =
+  [
+    { id: 'overview', label: 'Overview' },
+    { id: 'top-down', label: 'Top-Down' },
+    { id: 'chair', label: 'Chair' },
+  ];
 
 // Minimal 1.75px optical/hardware vector glyphs
 const ICONS = {
@@ -59,6 +66,12 @@ const ICONS = {
     'M9 4v6',
     'M15 14v6',
   ],
+  view3d: [
+    'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z',
+    'M3.5 12h17',
+    'M12 3v18',
+  ],
+  chevronDown: ['M6 9l6 6 6-6'],
 } as const;
 
 function stopArPassthrough(node: HTMLElement): void {
@@ -84,8 +97,15 @@ export function createHud(
   overlayRoot: HTMLElement,
   store: VisualizerStore,
   actions: HudActions,
-): { destroy(): void } {
+): { destroy(): void; arOverviewContainer: HTMLElement } {
   clearChildren(overlayRoot);
+
+  // Full-screen in-AR 3D Overview mount layer (layered behind HUD panels)
+  const arOverviewContainer = el('div', {
+    class: 'hud-ar-overview-layer',
+    'aria-label': 'Zoomed-out 3D desk overview',
+  });
+  arOverviewContainer.hidden = true;
 
   // Top instrument bar
   const titleEl = el('div', { class: 'hud-title' });
@@ -103,6 +123,14 @@ export function createHud(
     { type: 'button', class: 'hud-btn hud-btn--primary', 'data-action': 'toggle-ar' },
     [svgIcon(ICONS.arCube), arBtnLabel],
   );
+
+  const overviewBtnLabel = el('span', {}, ['3D View']);
+  const overviewBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn', 'data-action': 'toggle-ar-overview' },
+    [svgIcon(ICONS.view3d), overviewBtnLabel],
+  );
+  overviewBtn.hidden = true;
 
   const calibrateBtn = el(
     'button',
@@ -129,6 +157,18 @@ export function createHud(
     [svgIcon(ICONS.reset), el('span', { class: 'hud-btn-label' }, ['Reset'])],
   );
 
+  const collapseHudBtn = el(
+    'button',
+    {
+      type: 'button',
+      class: 'hud-btn hud-btn--subtle',
+      'data-action': 'toggle-hud',
+      title: 'Hide controls for a wider view',
+      'aria-label': 'Hide controls',
+    },
+    [svgIcon(ICONS.chevronDown), el('span', { class: 'hud-btn-label' }, ['Hide'])],
+  );
+
   const helpBtn = el(
     'button',
     {
@@ -146,9 +186,81 @@ export function createHud(
       el('div', { class: 'hud-title-row' }, [titleEl, curveChipEl, mountChipEl, ghostBadgeEl]),
       el('div', { class: 'hud-telemetry-row' }, [dimsEl, ergoEl]),
     ]),
-    el('div', { class: 'hud-top-actions' }, [arBtn, calibrateBtn, reanchorBtn, resetBtn, helpBtn]),
+    el('div', { class: 'hud-top-actions' }, [
+      arBtn,
+      overviewBtn,
+      calibrateBtn,
+      reanchorBtn,
+      resetBtn,
+      collapseHudBtn,
+      helpBtn,
+    ]),
   ]);
   stopArPassthrough(topBar);
+
+  // Compact floating pill bar shown when HUD is collapsed
+  const collapsedTitleEl = el('span', { class: 'hud-collapsed-title' });
+  const collapsedMetricEl = el('span', { class: 'hud-collapsed-metric' });
+  const collapsedOverviewLabel = el('span', {}, ['3D View']);
+  const collapsedOverviewBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn hud-btn--compact', 'data-action': 'toggle-ar-overview' },
+    [svgIcon(ICONS.view3d), collapsedOverviewLabel],
+  );
+  collapsedOverviewBtn.hidden = true;
+
+  const expandHudBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn hud-btn--compact', 'data-action': 'toggle-hud' },
+    [svgIcon(ICONS.sliders), el('span', {}, ['Controls'])],
+  );
+
+  const collapsedArLabel = el('span', {}, ['Exit AR']);
+  const collapsedArBtn = el(
+    'button',
+    { type: 'button', class: 'hud-btn hud-btn--compact hud-btn--danger', 'data-action': 'toggle-ar' },
+    [collapsedArLabel],
+  );
+
+  const collapsedBar = el('div', { class: 'hud-panel hud-collapsed-bar' }, [
+    el('div', { class: 'hud-collapsed-info' }, [collapsedTitleEl, collapsedMetricEl]),
+    el('div', { class: 'hud-collapsed-actions' }, [
+      collapsedOverviewBtn,
+      expandHudBtn,
+      collapsedArBtn,
+    ]),
+  ]);
+  collapsedBar.hidden = true;
+  stopArPassthrough(collapsedBar);
+
+  // 3D camera view preset pill bar (visible in 3D Preview and in-AR 3D View)
+  const cameraPresetButtons = new Map<CameraPresetKey, HTMLButtonElement>();
+  const cameraBar = el('div', {
+    class: 'hud-panel hud-camera-bar',
+    role: 'group',
+    'aria-label': '3D camera view presets',
+  });
+  for (const preset of CAMERA_PRESET_OPTIONS) {
+    const btn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'hud-pill hud-camera-pill',
+        'data-camera-preset': preset.id,
+      },
+      [preset.label],
+    );
+    btn.addEventListener('click', () => {
+      if (actions.onSelectCameraPreset) {
+        actions.onSelectCameraPreset(preset.id);
+      } else {
+        store.setCameraPreset(preset.id);
+      }
+    });
+    cameraPresetButtons.set(preset.id, btn);
+    cameraBar.appendChild(btn);
+  }
+  stopArPassthrough(cameraBar);
 
   // Center AR scanning prompt
   const scanPromptText = el('p', { class: 'hud-scan-text' });
@@ -419,14 +531,28 @@ export function createHud(
   stopArPassthrough(helpModal);
 
   // Wire listeners
-  arBtn.addEventListener('click', () => {
+  const handleToggleAr = (): void => {
     const { arStatus } = store.getState();
     if (arStatus === 'insecure-context') {
       store.setHelpModalOpen(true);
       return;
     }
     actions.onToggleAr();
-  });
+  };
+  arBtn.addEventListener('click', handleToggleAr);
+  collapsedArBtn.addEventListener('click', handleToggleAr);
+
+  const handleToggleOverview = (): void => {
+    store.toggleArOverview();
+  };
+  overviewBtn.addEventListener('click', handleToggleOverview);
+  collapsedOverviewBtn.addEventListener('click', handleToggleOverview);
+
+  const handleToggleHud = (): void => {
+    store.toggleHudCollapsed();
+  };
+  collapseHudBtn.addEventListener('click', handleToggleHud);
+  expandHudBtn.addEventListener('click', handleToggleHud);
 
   calibrateBtn.addEventListener('click', () => {
     actions.onStartCalibration();
@@ -469,6 +595,8 @@ export function createHud(
       store.setHelpModalOpen(false);
     } else if (state.customPopoverOpen) {
       store.setCustomPopoverOpen(false);
+    } else if (state.arOverviewOpen) {
+      store.setArOverviewOpen(false);
     }
   };
   window.addEventListener('keydown', handleKeyDown);
@@ -523,7 +651,10 @@ export function createHud(
     store.applyCustomSpec(diagInput.value, aspectSelect.value);
   });
 
+  overlayRoot.appendChild(arOverviewContainer);
   overlayRoot.appendChild(topBar);
+  overlayRoot.appendChild(collapsedBar);
+  overlayRoot.appendChild(cameraBar);
   overlayRoot.appendChild(scanBanner);
   overlayRoot.appendChild(calBanner);
   overlayRoot.appendChild(customPopover);
@@ -551,6 +682,9 @@ export function createHud(
     curveChipEl.textContent = state.curvature === 'flat' ? 'Flat' : state.curvature;
     mountChipEl.textContent = state.mountMode === 'stand' ? 'Stand' : 'Arm';
 
+    collapsedTitleEl.textContent = state.spec.label;
+    collapsedMetricEl.textContent = `Front ${frontSpaceCm} cm`;
+
     dimsEl.textContent = `Screen ${activeWCm} × ${activeHCm} cm (${activeWIn}" × ${activeHIn}") · Span ${outerWCm} cm`;
 
     const frontText = `Front ${frontSpaceCm} cm (${frontSpaceIn}") · Desk ${deskDepthCm} cm`;
@@ -576,20 +710,60 @@ export function createHud(
       arBtn.disabled = false;
       arBtn.classList.add('hud-btn--danger');
       arBtn.classList.remove('hud-btn--primary');
+      collapsedArLabel.textContent = 'Exit AR';
+      collapsedArBtn.hidden = false;
+      collapsedArBtn.disabled = false;
+      collapsedArBtn.classList.add('hud-btn--danger');
+      collapsedArBtn.classList.remove('hud-btn--primary');
     } else if (state.arStatus === 'ready') {
       arBtnLabel.textContent = 'Start AR';
       arBtn.disabled = false;
       arBtn.classList.add('hud-btn--primary');
       arBtn.classList.remove('hud-btn--danger');
+      collapsedArLabel.textContent = 'Start AR';
+      collapsedArBtn.hidden = false;
+      collapsedArBtn.disabled = false;
+      collapsedArBtn.classList.add('hud-btn--primary');
+      collapsedArBtn.classList.remove('hud-btn--danger');
     } else if (state.arStatus === 'insecure-context') {
       arBtnLabel.textContent = 'AR Setup (HTTPS)';
       arBtn.disabled = false;
       arBtn.classList.add('hud-btn--primary');
       arBtn.classList.remove('hud-btn--danger');
+      collapsedArBtn.hidden = true;
     } else {
       arBtnLabel.textContent = '3D Preview';
       arBtn.disabled = true;
       arBtn.classList.remove('hud-btn--primary', 'hud-btn--danger');
+      collapsedArBtn.hidden = true;
+    }
+
+    const isCalibrating = state.isArActive && state.calibrationStage !== 'idle';
+    const isCollapsed = state.hudCollapsed && !isCalibrating;
+
+    const showOverviewBtn = state.isArActive && !isCalibrating;
+    const overviewText = state.arOverviewOpen ? 'Back to AR' : '3D View';
+    overviewBtn.hidden = !showOverviewBtn;
+    overviewBtnLabel.textContent = overviewText;
+    overviewBtn.classList.toggle('hud-btn--active', state.arOverviewOpen);
+    overviewBtn.setAttribute('aria-pressed', String(state.arOverviewOpen));
+
+    collapsedOverviewBtn.hidden = !showOverviewBtn;
+    collapsedOverviewLabel.textContent = overviewText;
+    collapsedOverviewBtn.classList.toggle('hud-btn--active', state.arOverviewOpen);
+    collapsedOverviewBtn.setAttribute('aria-pressed', String(state.arOverviewOpen));
+
+    collapseHudBtn.hidden = isCalibrating;
+    topBar.hidden = isCollapsed;
+    bottomDock.hidden = isCollapsed;
+    collapsedBar.hidden = !isCollapsed;
+
+    const showCameraBar = (!state.isArActive || state.arOverviewOpen) && !isCalibrating;
+    cameraBar.hidden = !showCameraBar;
+    for (const [presetId, btn] of cameraPresetButtons.entries()) {
+      const isSelected = state.cameraPreset === presetId;
+      btn.classList.toggle('hud-pill--active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
     }
 
     calibrateBtn.hidden = !state.isArActive;
@@ -604,7 +778,6 @@ export function createHud(
     );
 
     // AR calibration banner vs normal scan banner
-    const isCalibrating = state.isArActive && state.calibrationStage !== 'idle';
     calBanner.hidden = !isCalibrating;
     calCaptureBtn.hidden = !isCalibrating;
     const isSurfaceLocked =
@@ -698,7 +871,7 @@ export function createHud(
     const customActive = state.customPopoverOpen || state.spec.id === 'custom';
     customToggleBtn.classList.toggle('hud-btn--active', customActive);
     customToggleBtn.setAttribute('aria-expanded', String(state.customPopoverOpen));
-    customPopover.hidden = !state.customPopoverOpen;
+    customPopover.hidden = !state.customPopoverOpen || isCollapsed;
 
     for (const [presetId, btn] of presetButtons.entries()) {
       const isSelected = state.spec.id === presetId;
@@ -724,6 +897,7 @@ export function createHud(
   const unsubscribe = store.subscribe(render);
 
   return {
+    arOverviewContainer,
     destroy(): void {
       window.removeEventListener('keydown', handleKeyDown);
       unsubscribe();
