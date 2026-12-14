@@ -4,9 +4,9 @@
 
 ScreenCheck lets you place true-to-scale monitors directly on your real desk using WebXR augmented reality, or explore them in an interactive 3D desk preview on any desktop browser. No app download, no account, and no guesswork from spec sheets.
 
-### 👉 [Launch ScreenCheck](https://ar-monitor-visualizer.vercel.app)
+### 👉 [Launch ScreenCheck](https://ar-screen-check.vercel.app)
 
-> Works in the browser at **https://ar-monitor-visualizer.vercel.app** — WebXR AR on supported mobile devices (e.g. Chrome on Android with ARCore) and interactive 3D studio preview on desktop.
+> Works in the browser at **https://ar-screen-check.vercel.app** — WebXR AR on supported mobile devices (e.g. Chrome on Android with ARCore) and interactive 3D studio preview on desktop.
 
 ---
 
@@ -47,12 +47,12 @@ ScreenCheck puts every monitor at **1:1 physical scale** right in front of you s
 ## How to Use
 
 ### On Mobile (AR Mode)
-1. Open **[ar-monitor-visualizer.vercel.app](https://ar-monitor-visualizer.vercel.app)** in a WebXR-capable browser (such as Chrome on Android).
+1. Open **[ar-screen-check.vercel.app](https://ar-screen-check.vercel.app)** in a WebXR-capable browser (such as Chrome on Android).
 2. Tap **Start AR** and scan your desk surface (or tap **Calibrate Desk** to lock to your desk's front and back edges).
 3. Switch presets, cycle curvature, pin a ghost overlay, and drag or adjust height, depth, and angle to find your ideal setup.
 
 ### On Desktop (3D Studio Preview)
-1. Open **[ar-monitor-visualizer.vercel.app](https://ar-monitor-visualizer.vercel.app)** in any modern browser.
+1. Open **[ar-screen-check.vercel.app](https://ar-screen-check.vercel.app)** in any modern browser.
 2. Orbit and zoom around the 3D desk to inspect monitor scale, stand vs. arm clearance, and viewing distance.
 3. Adjust desk depth, monitor presets, curvature, and ghost comparisons interactively.
 
