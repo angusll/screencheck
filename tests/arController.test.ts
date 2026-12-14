@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createVisualizerStore } from '../src/state/store';
-import { buildReferenceDeskGroup } from '../src/scene/deskPreview';
+import {
+  buildReferenceDeskGroup,
+  createDeskPreviewController,
+} from '../src/scene/deskPreview';
 import {
   computeDeskFrameFromEdgePoints,
   computeForwardManualAnchorPose,
@@ -314,5 +317,119 @@ describe('arController & deskPreview', () => {
     const desk = buildReferenceDeskGroup(0.9);
     const box = new THREE.Box3().setFromObject(desk);
     expect(box.max.z - box.min.z).toBeCloseTo(0.9, 2);
+  });
+
+  it('keeps calibration tapeLine unculled, rejects <10cm double-tap, measures shifted monitorLocalZ, and clears calibration on session end/re-place', async () => {
+    const mockSession = createMockXrSession();
+    const prevXr = Object.getOwnPropertyDescriptor(navigator, 'xr');
+    Object.defineProperty(navigator, 'xr', {
+      value: {
+        isSessionSupported: vi.fn(async () => true),
+        requestSession: vi.fn(async () => mockSession),
+      },
+      configurable: true,
+    });
+
+    try {
+      const store = createVisualizerStore();
+      const refSpace = {};
+      const renderer = {
+        xr: {
+          enabled: true,
+          setReferenceSpaceType: vi.fn(),
+          setSession: vi.fn(async () => {}),
+          getReferenceSpace: vi.fn(() => refSpace),
+        },
+      } as unknown as THREE.WebGLRenderer;
+      const scene = new THREE.Scene();
+      const ctrl = createArSessionController({
+        renderer,
+        scene,
+        overlayRoot: document.createElement('div'),
+        store,
+      });
+
+      const tapeLine = scene.getObjectByName('calibration-tape-line')!;
+      expect(tapeLine.frustumCulled).toBe(false);
+
+      await ctrl.startSession();
+      ctrl.startDeskCalibration();
+
+      const makeHitFrame = (x: number, y: number, z: number) =>
+        ({
+          getViewerPose: () => ({
+            transform: { position: { x: 0, y: 1.05, z: 0.6 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+          }),
+          getHitTestResults: () => [
+            {
+              getPose: () => ({
+                transform: {
+                  position: { x, y, z },
+                  matrix: new THREE.Matrix4().makeTranslation(x, y, z).elements,
+                },
+              }),
+            },
+          ],
+        }) as unknown as XRFrame;
+
+      // Capture front edge at z = 0.30
+      ctrl.handleFrame(100, makeHitFrame(0, 0.75, 0.3), 0.3);
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+
+      // Double-tap < 10 cm away should return false and stay in pick-back
+      ctrl.handleFrame(150, makeHitFrame(0, 0.75, 0.25), 0.3);
+      expect(ctrl.captureCalibrationPoint()).toBe(false);
+      expect(store.getState().calibrationStage).toBe('pick-back');
+
+      // Capture valid back edge at z = -0.30 (anchor is at y=0.75, z=-0.30, yaw=0)
+      ctrl.handleFrame(200, makeHitFrame(0, 0.75, -0.3), 0.3);
+      expect(ctrl.captureCalibrationPoint()).toBe(true);
+      expect(store.getState().deskCalibrated).toBe(true);
+
+      // Viewer at (0, 1.05, 0.60), screen center at anchor (0, 0.75+0.30, -0.30 + 0.20 = -0.10) -> dist = 0.70 m
+      ctrl.handleFrame(300, makeHitFrame(0, 0.75, -0.3), 0.3, 0.2);
+      expect(store.getState().viewerDistanceM).toBeCloseTo(0.7, 2);
+
+      // Manual placement clears deskCalibrated flag
+      expect(ctrl.placeManualAhead(0.7)).toBe(true);
+      expect(store.getState().deskCalibrated).toBe(false);
+
+      // Ending session mid-calibration hides pin & tape and resets stage + deskCalibrated
+      ctrl.startDeskCalibration();
+      ctrl.handleFrame(400, makeHitFrame(0, 0.75, 0.3), 0.3);
+      ctrl.captureCalibrationPoint();
+      await ctrl.endSession();
+      expect(store.getState().calibrationStage).toBe('idle');
+      expect(store.getState().deskCalibrated).toBe(false);
+      expect(scene.getObjectByName('calibration-start-pin')?.visible).toBe(false);
+      expect(tapeLine.visible).toBe(false);
+    } finally {
+      if (prevXr) Object.defineProperty(navigator, 'xr', prevXr);
+      else delete (navigator as unknown as Record<string, unknown>).xr;
+    }
+  });
+
+  it('disposes old desk meshes on setDeskDepthM and measures distance to shifted monitorLocalZ in preview', () => {
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.02, 30);
+    const domEl = document.createElement('div');
+    const scene = new THREE.Scene();
+    const preview = createDeskPreviewController(camera, domEl, scene);
+
+    const geomSpy = vi.fn();
+    const initialDesk = scene.getObjectByName('reference-desk')!;
+    initialDesk.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose = geomSpy;
+      }
+    });
+
+    preview.setDeskDepthM(0.95);
+    expect(geomSpy).toHaveBeenCalled();
+
+    camera.position.set(0, 0.3, 0.8);
+    const distZero = preview.updateAndMeasureDistance(new THREE.Vector3(0, 0, 0), 0.3, 0);
+    const distShifted = preview.updateAndMeasureDistance(new THREE.Vector3(0, 0, 0), 0.3, -0.2);
+    expect(distShifted).toBeGreaterThan(distZero + 0.15);
+    preview.dispose();
   });
 });

@@ -10,6 +10,7 @@ export interface DeskPreviewController {
   updateAndMeasureDistance(
     anchorWorldPos: THREE.Vector3,
     screenCenterOffsetY: number,
+    monitorLocalZ?: number,
   ): number;
   dispose(): void;
 }
@@ -155,6 +156,7 @@ export function createDeskPreviewController(
     updateAndMeasureDistance(
       anchorWorldPos: THREE.Vector3,
       screenCenterOffsetY: number,
+      monitorLocalZ: number = 0,
     ): number {
       if (controls.enabled) {
         controls.update();
@@ -162,7 +164,7 @@ export function createDeskPreviewController(
       screenCenterWorld.set(
         anchorWorldPos.x,
         anchorWorldPos.y + screenCenterOffsetY,
-        anchorWorldPos.z,
+        anchorWorldPos.z + monitorLocalZ,
       );
       return camera.position.distanceTo(screenCenterWorld);
     },

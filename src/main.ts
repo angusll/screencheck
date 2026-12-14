@@ -63,6 +63,7 @@ function bootstrap(): void {
   let lastMonitorKey = '';
   let lastGhostKey = '';
   let currentScreenCenterLocalY = 0.3;
+  let currentMonitorLocalZ = 0;
 
   function computeMonitorLocalZ(
     state: VisualizerState,
@@ -103,12 +104,15 @@ function bootstrap(): void {
       yawGroup.add(activeMonitorGroup);
       lastMonitorKey = monitorKey;
     }
+    const yawRad = THREE.MathUtils.degToRad(state.yawDeg);
+    currentMonitorLocalZ = computeMonitorLocalZ(
+      state,
+      activePlacement.screenZFromBackEdgeM,
+      activePlacement.clampedDepthOffsetM,
+    );
     if (activeMonitorGroup) {
-      activeMonitorGroup.position.z = computeMonitorLocalZ(
-        state,
-        activePlacement.screenZFromBackEdgeM,
-        activePlacement.clampedDepthOffsetM,
-      );
+      activeMonitorGroup.position.z = currentMonitorLocalZ;
+      activeMonitorGroup.rotation.y = yawRad;
     }
 
     const ghostKey = state.ghost
@@ -143,9 +147,9 @@ function bootstrap(): void {
         ghostPlacement.screenZFromBackEdgeM,
         ghostPlacement.clampedDepthOffsetM,
       );
+      ghostMonitorGroup.rotation.y = yawRad;
     }
 
-    yawGroup.rotation.y = THREE.MathUtils.degToRad(state.yawDeg);
     deskPreview.setDeskDepthM(state.deskDepthM);
     deskPreview.setEnabled(!state.isArActive);
   }
@@ -195,11 +199,17 @@ function bootstrap(): void {
   renderer.setAnimationLoop((timestamp: number, frame: XRFrame | undefined) => {
     const state = store.getState();
     if (state.isArActive) {
-      arController.handleFrame(timestamp, frame, currentScreenCenterLocalY);
+      arController.handleFrame(
+        timestamp,
+        frame,
+        currentScreenCenterLocalY,
+        currentMonitorLocalZ,
+      );
     } else {
       const distM = deskPreview.updateAndMeasureDistance(
         arController.getAnchorGroup().position,
         currentScreenCenterLocalY,
+        currentMonitorLocalZ,
       );
       const distCm = Math.round(distM * 100);
       if (distCm !== lastPreviewDistCm) {

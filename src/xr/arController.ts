@@ -35,6 +35,7 @@ export interface ArSessionController {
     timestamp: number,
     frame: XRFrame | undefined,
     screenCenterOffsetY: number,
+    monitorLocalZ?: number,
   ): void;
   getAnchorGroup(): THREE.Group;
   dispose(): void;
@@ -148,6 +149,7 @@ function createCalibrationTapeLine(): THREE.Line {
   });
   const line = new THREE.Line(geom, mat);
   line.name = 'calibration-tape-line';
+  line.frustumCulled = false;
   line.visible = false;
   return line;
 }
@@ -372,6 +374,7 @@ export function createArSessionController(options: {
     anchorGroup.position.set(0, 0, 0);
     anchorGroup.rotation.set(0, 0, 0);
     anchorGroup.visible = true;
+    store.setDeskDepthM(store.getState().deskDepthM, false);
     store.setCalibrationState('idle', null);
     store.setArSessionState(false, 'ready');
   }
@@ -472,6 +475,8 @@ export function createArSessionController(options: {
     if (!activeSession) {
       return false;
     }
+    clearDeskGuides();
+    clearCalibrationVisuals();
     const pose = computeForwardManualAnchorPose(lastViewerPos, lastViewerQuat, distanceM);
     anchorGroup.position.set(pose.position.x, pose.position.y, pose.position.z);
     anchorGroup.rotation.set(0, pose.yawRad, 0);
@@ -479,6 +484,8 @@ export function createArSessionController(options: {
     reticle.visible = false;
     isPlaced = true;
     lastReportedDistCm = -1;
+    store.setDeskDepthM(store.getState().deskDepthM, false);
+    store.setCalibrationState('idle', null);
     store.setArSessionState(true, 'placed');
     return true;
   }
@@ -490,9 +497,13 @@ export function createArSessionController(options: {
     lastReportedDistCm = -1;
     scanStartMs = performance.now();
     reticle.visible = false;
+    clearDeskGuides();
+    clearCalibrationVisuals();
     if (activeSession) {
       anchorGroup.visible = false;
       store.setViewerDistanceM(null);
+      store.setDeskDepthM(store.getState().deskDepthM, false);
+      store.setCalibrationState('idle', null);
       store.setArSessionState(true, 'scanning');
     }
   }
@@ -501,6 +512,7 @@ export function createArSessionController(options: {
     timestamp: number,
     frame: XRFrame | undefined,
     screenCenterOffsetY: number,
+    monitorLocalZ: number = 0,
   ): void {
     if (!frame || !activeSession) return;
     const refSpace = renderer.xr.getReferenceSpace();
@@ -571,10 +583,9 @@ export function createArSessionController(options: {
     }
 
     if (isPlaced && viewerPose) {
-      screenCenterWorld.set(
-        anchorGroup.position.x,
-        anchorGroup.position.y + screenCenterOffsetY,
-        anchorGroup.position.z,
+      anchorGroup.updateMatrixWorld(true);
+      screenCenterWorld.set(0, screenCenterOffsetY, monitorLocalZ).applyMatrix4(
+        anchorGroup.matrixWorld,
       );
       const distM = lastViewerPos.distanceTo(screenCenterWorld);
       const distCm = Math.round(distM * 100);
