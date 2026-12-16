@@ -6,7 +6,7 @@ ScreenCheck lets you place true-to-scale monitors directly on your real desk usi
 
 ### 👉 [Launch ScreenCheck](https://ar-screen-check.vercel.app)
 
-> Works in the browser at **https://ar-screen-check.vercel.app** — WebXR AR on supported mobile devices (e.g. Chrome on Android with ARCore) and interactive 3D studio preview on desktop.
+> **Note:** AR mode works only on **Google Pixel phones with ARCore** (in Chrome). Other devices and desktop browsers fall back to the interactive 3D studio preview.
 
 ---
 
@@ -47,7 +47,7 @@ ScreenCheck puts every monitor at **1:1 physical scale** right in front of you s
 ## How to Use
 
 ### On Mobile (AR Mode)
-1. Open **[ar-screen-check.vercel.app](https://ar-screen-check.vercel.app)** in a WebXR-capable browser (such as Chrome on Android).
+1. Open **[ar-screen-check.vercel.app](https://ar-screen-check.vercel.app)** in Chrome on a **Google Pixel phone with ARCore**.
 2. Tap **Start AR** and scan your desk surface (or tap **Calibrate Desk** to lock to your desk's front and back edges).
 3. Switch presets, cycle curvature, pin a ghost overlay, and drag or adjust height, depth, and angle to find your ideal setup.
 
