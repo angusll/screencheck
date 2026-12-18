@@ -110,7 +110,6 @@ function bootstrap(): void {
 
   function computeMonitorLocalZ(
     state: VisualizerState,
-    backClearanceM: number,
     screenZFromBackEdgeM: number,
     depthOffsetM: number,
   ): number {
@@ -118,7 +117,7 @@ function bootstrap(): void {
       return -state.deskDepthM / 2 + screenZFromBackEdgeM;
     }
     if (state.deskCalibrated) {
-      return backClearanceM + depthOffsetM;
+      return screenZFromBackEdgeM;
     }
     return depthOffsetM;
   }
@@ -152,7 +151,6 @@ function bootstrap(): void {
     targetMonitorX = state.lateralOffsetM;
     targetMonitorZ = computeMonitorLocalZ(
       state,
-      activePlacement.backClearanceM,
       activePlacement.screenZFromBackEdgeM,
       state.depthOffsetM,
     );
@@ -201,7 +199,6 @@ function bootstrap(): void {
       ghostMonitorGroup.position.x = state.ghost.lateralOffsetM;
       ghostMonitorGroup.position.z = computeMonitorLocalZ(
         state,
-        ghostPlacement.backClearanceM,
         ghostPlacement.screenZFromBackEdgeM,
         state.ghost.depthOffsetM,
       );
@@ -345,6 +342,7 @@ function bootstrap(): void {
         arController.getAnchorGroup().position,
         currentScreenCenterLocalY,
         smoothedMonitorZ,
+        smoothedMonitorX,
       );
       const distCm = Math.round(distM * 100);
       if (distCm !== lastPreviewDistCm) {

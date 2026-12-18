@@ -98,4 +98,19 @@ describe('monitors domain math', () => {
     expect(shallow.frontSpaceM).toBeGreaterThanOrEqual(0);
     expect(Number.isFinite(shallow.frontSpaceM)).toBe(true);
   });
+
+  it('supports 800R curvature and uses exact real-hardware stand/arm clearance for GLB presets', () => {
+    const lg45 = MONITOR_PRESETS.find((p) => p.id === 'lg-45gx950a')!;
+    expect(lg45.defaultCurvature).toBe('800R');
+
+    const mStand = computeMonitorMetrics(lg45, '800R', 'stand');
+    expect(mStand.curvatureRadiusM).toBe(0.8);
+    expect(mStand.standBackClearanceM).toBeCloseTo(0.1698, 4);
+
+    const g9 = MONITOR_PRESETS.find((p) => p.id === 'samsung-odyssey-oled-g9-g95sc')!;
+    const g9Stand = computeMonitorMetrics(g9, '1800R', 'stand');
+    const g9Arm = computeMonitorMetrics(g9, '1800R', 'arm');
+    expect(computeDeskPlacementMetrics(g9Stand, 'stand', 0.7, 0).backClearanceM).toBeCloseTo(0.1349, 4);
+    expect(computeDeskPlacementMetrics(g9Arm, 'arm', 0.7, 0).backClearanceM).toBeCloseTo(0.0786, 4);
+  });
 });

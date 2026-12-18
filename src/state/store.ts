@@ -168,6 +168,9 @@ export function createVisualizerStore(): VisualizerStore {
     },
 
     cycleCurvature(): void {
+      if (state.spec.modelUrl) {
+        return;
+      }
       const currentIndex = CURVATURE_SEQUENCE.indexOf(state.curvature);
       const nextIndex = (currentIndex + 1) % CURVATURE_SEQUENCE.length;
       update({ curvature: CURVATURE_SEQUENCE[nextIndex] });

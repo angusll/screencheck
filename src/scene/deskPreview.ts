@@ -33,6 +33,7 @@ export interface DeskPreviewController {
     anchorWorldPos: THREE.Vector3,
     screenCenterOffsetY: number,
     monitorLocalZ?: number,
+    monitorLocalX?: number,
   ): number;
   dispose(): void;
 }
@@ -287,12 +288,13 @@ export function createDeskPreviewController(
       anchorWorldPos: THREE.Vector3,
       screenCenterOffsetY: number,
       monitorLocalZ: number = 0,
+      monitorLocalX: number = 0,
     ): number {
       if (controls.enabled) {
         controls.update();
       }
       screenCenterWorld.set(
-        anchorWorldPos.x,
+        anchorWorldPos.x + monitorLocalX,
         anchorWorldPos.y + screenCenterOffsetY,
         anchorWorldPos.z + monitorLocalZ,
       );

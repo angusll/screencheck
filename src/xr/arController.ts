@@ -256,6 +256,7 @@ export function createArSessionController(options: {
   let frontEdgePoint: THREE.Vector3 | null = null;
   let lastMeasuredCm = -1;
   let lastValidHitTimeMs = 0;
+  let lastFrameNowMs = 0;
   let lockedDeskPlaneY: number | null = null;
   let currentTrackingQuality: CalibrationTrackingQuality = 'none';
   const calibrationStabilizer = createPointStabilizer();
@@ -377,7 +378,8 @@ export function createArSessionController(options: {
       target.setFromMatrixPosition(reticle.matrix);
       return;
     }
-    if (lastValidHitTimeMs > 0 && performance.now() - lastValidHitTimeMs <= HIT_GRACE_MS) {
+    const referenceNowMs = lastFrameNowMs > 0 ? lastFrameNowMs : performance.now();
+    if (lastValidHitTimeMs > 0 && referenceNowMs - lastValidHitTimeMs <= HIT_GRACE_MS) {
       target.copy(lastValidHitPos);
       return;
     }
@@ -480,7 +482,14 @@ export function createArSessionController(options: {
   }
 
   function onSessionSelectStart(): void {
-    if (!activeSession || !isPlaced || calibrationStage !== 'idle' || store.getState().deskCalibrated) {
+    const state = store.getState();
+    if (
+      !activeSession ||
+      !isPlaced ||
+      calibrationStage !== 'idle' ||
+      state.deskCalibrated ||
+      state.arOverviewOpen
+    ) {
       return;
     }
     isDraggingOnPlane = true;
@@ -662,6 +671,8 @@ export function createArSessionController(options: {
       hasReceivedHit = false;
       isDraggingOnPlane = false;
       lastReportedDistCm = -1;
+      lastValidHitTimeMs = 0;
+      lastFrameNowMs = 0;
       scanStartMs = performance.now();
       anchorGroup.visible = false;
       reticle.visible = false;
@@ -737,6 +748,8 @@ export function createArSessionController(options: {
     hasReceivedHit = false;
     isDraggingOnPlane = false;
     lastReportedDistCm = -1;
+    lastValidHitTimeMs = 0;
+    lastFrameNowMs = 0;
     lockedDeskPlaneY = null;
     scanStartMs = performance.now();
     reticle.visible = false;
@@ -772,6 +785,10 @@ export function createArSessionController(options: {
     }
 
     const nowMs = timestamp > 0 ? timestamp : performance.now();
+    lastFrameNowMs = nowMs;
+    if (scanStartMs === 0 || nowMs < scanStartMs) {
+      scanStartMs = nowMs;
+    }
     let gotCalibrationSurface = false;
 
     if (hitTestSource && (calibrationStage !== 'idle' || !isPlaced || isDraggingOnPlane)) {

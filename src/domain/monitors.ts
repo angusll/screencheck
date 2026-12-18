@@ -1,5 +1,5 @@
 export type AspectRatioKey = '16:9' | '16:10' | '21:9' | '32:9';
-export type CurvatureKey = 'flat' | '1800R' | '1500R' | '1000R';
+export type CurvatureKey = 'flat' | '1800R' | '1500R' | '1000R' | '800R';
 export type MountMode = 'stand' | 'arm';
 
 export interface MonitorSpec {
@@ -9,6 +9,10 @@ export interface MonitorSpec {
   readonly aspect: AspectRatioKey;
   readonly defaultCurvature?: CurvatureKey;
   readonly modelUrl?: string;
+  readonly standBackClearanceM?: number;
+  readonly standFrontExtentM?: number;
+  readonly standWidthM?: number;
+  readonly armBackClearanceM?: number;
 }
 
 export interface MonitorMetrics {
@@ -24,6 +28,9 @@ export interface MonitorMetrics {
   readonly bezelBottomM: number;
   readonly standWidthM: number;
   readonly standDepthM: number;
+  readonly standBackClearanceM: number;
+  readonly standFrontExtentM: number;
+  readonly armBackClearanceM: number;
   readonly totalDepthM: number;
 }
 
@@ -77,6 +84,7 @@ const CURVATURE_RADIUS_MAP: Readonly<Record<CurvatureKey, number | null>> =
     '1800R': 1.8,
     '1500R': 1.5,
     '1000R': 1.0,
+    '800R': 0.8,
   });
 
 export const CURVATURE_SEQUENCE: readonly CurvatureKey[] = Object.freeze([
@@ -100,6 +108,10 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
     aspect: '16:9',
     defaultCurvature: 'flat',
     modelUrl: '/models/dell-u2424h.glb',
+    standBackClearanceM: 0.1818,
+    standFrontExtentM: -0.002,
+    standWidthM: 0.22,
+    armBackClearanceM: 0.0489,
   }),
   Object.freeze({
     id: 'dell-u2723qe',
@@ -108,6 +120,10 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
     aspect: '16:9',
     defaultCurvature: 'flat',
     modelUrl: '/models/dell-u2723qe.glb',
+    standBackClearanceM: 0.185,
+    standFrontExtentM: -0.002,
+    standWidthM: 0.2202,
+    armBackClearanceM: 0.0541,
   }),
   Object.freeze({
     id: 'asus-rog-pg32ucdm',
@@ -116,6 +132,10 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
     aspect: '16:9',
     defaultCurvature: 'flat',
     modelUrl: '/models/asus-rog-pg32ucdm.glb',
+    standBackClearanceM: 0.264,
+    standFrontExtentM: -0.014,
+    standWidthM: 0.3734,
+    armBackClearanceM: 0.0738,
   }),
   Object.freeze({
     id: 'alienware-aw3423dwf',
@@ -124,6 +144,10 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
     aspect: '21:9',
     defaultCurvature: '1800R',
     modelUrl: '/models/alienware-aw3423dwf.glb',
+    standBackClearanceM: 0.2489,
+    standFrontExtentM: 0,
+    standWidthM: 0.424,
+    armBackClearanceM: 0.0801,
   }),
   Object.freeze({
     id: 'lg-39gx950b',
@@ -132,14 +156,22 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
     aspect: '21:9',
     defaultCurvature: '1500R',
     modelUrl: '/models/lg-39gx950b.glb',
+    standBackClearanceM: 0.2503,
+    standFrontExtentM: 0,
+    standWidthM: 0.3318,
+    armBackClearanceM: 0.046,
   }),
   Object.freeze({
     id: 'lg-45gx950a',
     label: '45" LG 45GX950A',
     diagonalInches: 45,
     aspect: '21:9',
-    defaultCurvature: '1000R',
+    defaultCurvature: '800R',
     modelUrl: '/models/lg-45gx950a.glb',
+    standBackClearanceM: 0.1698,
+    standFrontExtentM: 0,
+    standWidthM: 0.357,
+    armBackClearanceM: 0.0531,
   }),
   Object.freeze({
     id: 'samsung-odyssey-oled-g9-g95sc',
@@ -148,6 +180,10 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
     aspect: '32:9',
     defaultCurvature: '1800R',
     modelUrl: '/models/samsung-odyssey-oled-g9-g95sc.glb',
+    standBackClearanceM: 0.1349,
+    standFrontExtentM: 0.0251,
+    standWidthM: 0.4,
+    armBackClearanceM: 0.0786,
   }),
 ]);
 
@@ -232,10 +268,23 @@ export function computeMonitorMetrics(
   }
 
   const isStand = mountMode === 'stand';
-  const standWidthM = isStand ? clamp(activeWidthM * 0.42, 0.24, 0.44) : 0;
-  const standDepthM = isStand
-    ? clamp(0.2 + Math.max(0, spec.diagonalInches - 24) * 0.0032, 0.2, 0.28)
+  const defaultStandWidthM = clamp(activeWidthM * 0.42, 0.24, 0.44);
+  const defaultStandDepthM = clamp(0.2 + Math.max(0, spec.diagonalInches - 24) * 0.0032, 0.2, 0.28);
+  const standWidthM = isStand ? (spec.standWidthM ?? defaultStandWidthM) : 0;
+  const standFrontExtentM = isStand ? (spec.standFrontExtentM ?? STAND_FRONT_CLEARANCE_M) : 0;
+  const standBackClearanceM = isStand
+    ? (spec.standBackClearanceM ??
+        Math.max(
+          defaultStandDepthM - STAND_FRONT_CLEARANCE_M,
+          PANEL_THICKNESS_M + STAND_SPINE_REAR_OFFSET_M,
+        ))
     : 0;
+  const standDepthM = isStand
+    ? spec.standBackClearanceM !== undefined
+      ? Math.max(0, standBackClearanceM + standFrontExtentM)
+      : defaultStandDepthM
+    : 0;
+  const armBackClearanceM = spec.armBackClearanceM ?? ARM_BACK_CLEARANCE_M;
   const totalDepthM = Math.max(PANEL_THICKNESS_M, standDepthM) + sagittaM;
 
   return {
@@ -251,6 +300,9 @@ export function computeMonitorMetrics(
     bezelBottomM: BEZEL_BOTTOM_M,
     standWidthM,
     standDepthM,
+    standBackClearanceM,
+    standFrontExtentM,
+    armBackClearanceM,
     totalDepthM,
   };
 }
@@ -302,12 +354,9 @@ export function computeBackClearanceM(
   mountMode: MountMode,
 ): number {
   if (mountMode === 'arm') {
-    return ARM_BACK_CLEARANCE_M;
+    return metrics.armBackClearanceM;
   }
-  return Math.max(
-    metrics.standDepthM - STAND_FRONT_CLEARANCE_M,
-    metrics.panelThicknessM + STAND_SPINE_REAR_OFFSET_M,
-  );
+  return metrics.standBackClearanceM;
 }
 
 export function computeDeskPlacementMetrics(
@@ -323,7 +372,7 @@ export function computeDeskPlacementMetrics(
   const screenZFromBackEdgeM = backClearanceM + clampedDepthOffsetM;
   const frontExtentM =
     mountMode === 'stand'
-      ? Math.max(STAND_FRONT_CLEARANCE_M, metrics.sagittaM)
+      ? Math.max(0, metrics.standFrontExtentM, metrics.sagittaM)
       : metrics.sagittaM;
   const frontSpaceM = Math.max(0, safeDeskDepthM - screenZFromBackEdgeM - frontExtentM);
 

@@ -500,17 +500,17 @@ export function createHud(
       class: 'hud-panel hud-modal-card',
       role: 'dialog',
       'aria-modal': 'true',
-      'aria-label': 'Pixel 11 Pro WebXR Setup',
+      'aria-label': 'Google Pixel WebXR Setup',
     },
     [
       el('div', { class: 'hud-modal-header' }, [
         el('span', { class: 'hud-modal-eyebrow' }, ['WEBXR / ARCORE']),
-        el('h2', { class: 'hud-modal-title' }, ['Pixel 11 Pro AR Setup']),
+        el('h2', { class: 'hud-modal-title' }, ['Google Pixel AR Setup']),
       ]),
       modalStatusNote,
       el('ol', { class: 'hud-modal-steps' }, [
         el('li', {}, [
-          'Connect your Pixel 11 Pro over USB with USB Debugging enabled and run: ',
+          'Connect your Google Pixel phone over USB with USB Debugging enabled and run: ',
           el('code', { class: 'hud-code' }, ['adb reverse tcp:5173 tcp:5173']),
         ]),
         el('li', {}, [
@@ -867,8 +867,17 @@ export function createHud(
     ghostBtn.classList.toggle('hud-btn--active', ghostActive);
     ghostBtn.setAttribute('aria-pressed', String(ghostActive));
 
+    const curveLocked = Boolean(state.spec.modelUrl);
     const curveActive = state.curvature !== 'flat';
-    curveLabelEl.textContent = `Curve: ${state.curvature === 'flat' ? 'Flat' : state.curvature}`;
+    const curveDisplay = state.curvature === 'flat' ? 'Flat' : state.curvature;
+    curveLabelEl.textContent = curveLocked
+      ? `Curve: ${curveDisplay} (Fixed)`
+      : `Curve: ${curveDisplay}`;
+    curveBtn.disabled = curveLocked;
+    curveBtn.setAttribute('aria-disabled', String(curveLocked));
+    curveBtn.title = curveLocked
+      ? 'Curvature is fixed for this real hardware model'
+      : 'Cycle panel curvature';
     curveBtn.classList.toggle('hud-btn--active', curveActive);
     curveBtn.setAttribute('aria-pressed', String(curveActive));
 

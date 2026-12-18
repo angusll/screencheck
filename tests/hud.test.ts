@@ -221,4 +221,24 @@ describe('HUD controls and XSS-safe DOM updates', () => {
 
     hud.destroy();
   });
+
+  it('locks the Curve button for fixed-hardware GLB presets and unlocks it for generic presets', () => {
+    const store = createVisualizerStore();
+    const root = document.createElement('div');
+    const hud = createHud(root, store, makeActions());
+
+    const curveBtn = root.querySelector<HTMLButtonElement>('[data-action="cycle-curve"]')!;
+    expect(curveBtn.disabled).toBe(false);
+
+    store.selectPreset('lg-45gx950a');
+    expect(curveBtn.disabled).toBe(true);
+    expect(curveBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(curveBtn.textContent).toContain('800R (Fixed)');
+
+    store.selectPreset('27-16x9');
+    expect(curveBtn.disabled).toBe(false);
+    expect(curveBtn.getAttribute('aria-disabled')).toBe('false');
+
+    hud.destroy();
+  });
 });

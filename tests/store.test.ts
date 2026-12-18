@@ -60,6 +60,17 @@ describe('VisualizerStore', () => {
     expect(store.getState().curvature).toBe('1000R');
     store.cycleCurvature();
     expect(store.getState().curvature).toBe('flat');
+
+    // Selecting a real GLB preset locks curvature to its factory value (e.g. 800R for LG 45GX950A)
+    store.selectPreset('lg-45gx950a');
+    expect(store.getState().curvature).toBe('800R');
+    store.cycleCurvature();
+    expect(store.getState().curvature).toBe('800R');
+
+    // Switching back to a generic preset unlocks cycling
+    store.selectPreset('27-16x9');
+    store.cycleCurvature();
+    expect(store.getState().curvature).toBe('flat');
   });
 
   it('tracks desk depth, calibration stage, and freezes depthOffsetM inside ghost snapshot', () => {

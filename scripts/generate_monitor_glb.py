@@ -46,7 +46,7 @@ Vec3 = tuple[float, float, float]
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = Path(__file__).resolve().parent / "monitor_specs.json"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "public" / "models"
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 SAFE_MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$", re.I)
 MAX_HTTP_BYTES = 2 * 1024 * 1024  # 2 MB cap
 HTTP_TIMEOUT_S = 12
@@ -139,6 +139,16 @@ def validate_public_https_url(url: str) -> str:
     return url
 
 
+class _SafeHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved_url = urllib.parse.urljoin(req.full_url, newurl)
+        validate_public_https_url(resolved_url)
+        return super().redirect_request(req, fp, code, msg, headers, resolved_url)
+
+
+_SAFE_HTTPS_OPENER = urllib.request.build_opener(_SafeHttpsRedirectHandler)
+
+
 def http_request_bytes(
     url: str,
     *,
@@ -154,7 +164,7 @@ def http_request_bytes(
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, data=body, headers=req_headers, method=method)
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+    with _SAFE_HTTPS_OPENER.open(req, timeout=HTTP_TIMEOUT_S) as resp:
         data = resp.read(MAX_HTTP_BYTES)
         return resp.status, data
 
@@ -1057,7 +1067,10 @@ def build_monitor_scene(
     col_hw_top = 0.045 if spec.stand_style != "l-minimal" else 0.042
     col_thick = 0.046 if spec.stand_style != "l-minimal" else 0.012
     z_col_rear_bot = z_base_rear + 0.012
-    z_col_rear_top = min(panel_rear_z - col_thick - 0.018, z_base_rear + 0.038)
+    z_col_rear_top = max(
+        z_base_rear,
+        min(panel_rear_z - col_thick - 0.018, z_base_rear + 0.038),
+    )
 
     def col_ring(x0: float, x1: float, y: float) -> list[Vec3]:
         t = (y - y_bot) / max(0.01, y_top - y_bot)

@@ -118,17 +118,9 @@ function createStandFootprintLoop(
   opacity: number,
 ): THREE.LineLoop {
   const halfW = metrics.standWidthM / 2;
-  const centerZ = getStandCenterZ(metrics);
-  const halfD = metrics.standDepthM / 2;
-  return createFootprintLoopFromBounds(
-    -halfW,
-    halfW,
-    centerZ - halfD,
-    centerZ + halfD,
-    color,
-    y,
-    opacity,
-  );
+  const minZ = -metrics.standBackClearanceM;
+  const maxZ = metrics.standFrontExtentM;
+  return createFootprintLoopFromBounds(-halfW, halfW, minZ, maxZ, color, y, opacity);
 }
 
 export function createScreenTexture(
@@ -273,6 +265,8 @@ function attachConfiguredGlbModel(
   model.name = 'monitor-glb-model';
 
   const panelAssembly = model.getObjectByName('PanelAssembly');
+  const defaultBottomY = panelAssembly ? panelAssembly.position.y : config.screenBottomHeightM;
+  const deltaY = config.screenBottomHeightM - defaultBottomY;
   if (panelAssembly) {
     panelAssembly.position.y = config.screenBottomHeightM;
   }
@@ -280,6 +274,29 @@ function attachConfiguredGlbModel(
   const standAssembly = model.getObjectByName('StandAssembly');
   if (standAssembly) {
     standAssembly.visible = config.mountMode === 'stand';
+    if (config.mountMode === 'stand' && Math.abs(deltaY) > 1e-4) {
+      const neckBracket = standAssembly.getObjectByName('Stand_NeckBracket');
+      if (neckBracket) {
+        neckBracket.position.y += deltaY;
+      }
+      const pillar = standAssembly.getObjectByName('Stand_Pillar');
+      if (pillar) {
+        pillar.updateMatrixWorld(true);
+        const pillarBox = new THREE.Box3().setFromObject(pillar);
+        const pillarHeight = pillarBox.max.y - pillarBox.min.y;
+        if (!pillarBox.isEmpty() && pillarHeight > 1e-4) {
+          const minTopY = pillarBox.min.y + 0.05;
+          const maxTopY = Math.max(
+            minTopY,
+            config.screenBottomHeightM + metrics.outerHeightM - 0.02,
+          );
+          const targetTopY = Math.min(maxTopY, Math.max(minTopY, pillarBox.max.y + deltaY));
+          const scaleY = (targetTopY - pillarBox.min.y) / pillarHeight;
+          pillar.scale.y *= scaleY;
+          pillar.position.y += pillarBox.min.y * (1 - scaleY);
+        }
+      }
+    }
   }
 
   model.updateMatrixWorld(true);
@@ -532,22 +549,24 @@ const TEXTURE_KEYS = [
 ] as const;
 
 function disposeMaterial(material: THREE.Material): void {
-  const matRecord = material as unknown as Record<string, unknown>;
-  for (const key of TEXTURE_KEYS) {
-    const value = matRecord[key];
-    if (value instanceof THREE.Texture) {
-      value.dispose();
+  if (!material.userData?.__sharedTextures) {
+    const matRecord = material as unknown as Record<string, unknown>;
+    for (const key of TEXTURE_KEYS) {
+      const value = matRecord[key];
+      if (value instanceof THREE.Texture) {
+        value.dispose();
+      }
     }
   }
   material.dispose();
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {
-  root.userData.__disposed = true;
   const disposedGeometries = new Set<THREE.BufferGeometry>();
   const disposedMaterials = new Set<THREE.Material>();
 
   root.traverse((obj) => {
+    obj.userData.__disposed = true;
     const renderable = obj as unknown as {
       geometry?: THREE.BufferGeometry;
       material?: THREE.Material | THREE.Material[];

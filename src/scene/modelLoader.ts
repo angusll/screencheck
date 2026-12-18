@@ -18,6 +18,12 @@ function getLoader(): GLTFLoader {
   return sharedLoader;
 }
 
+function cloneMaterialWithSharedTextures(material: THREE.Material): THREE.Material {
+  const cloned = material.clone();
+  cloned.userData = { ...cloned.userData, __sharedTextures: true };
+  return cloned;
+}
+
 /**
  * Deep-clone a cached model template including geometries and materials so
  * callers can safely pass the clone to `disposeObject3D` without affecting the cache.
@@ -29,9 +35,9 @@ export function cloneModelInstance(template: THREE.Group): THREE.Group {
     if (mesh.isMesh) {
       mesh.geometry = mesh.geometry.clone();
       if (Array.isArray(mesh.material)) {
-        mesh.material = mesh.material.map((m) => m.clone());
+        mesh.material = mesh.material.map((m) => cloneMaterialWithSharedTextures(m));
       } else if (mesh.material) {
-        mesh.material = mesh.material.clone();
+        mesh.material = cloneMaterialWithSharedTextures(mesh.material);
       }
     }
   });
