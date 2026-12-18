@@ -4,6 +4,7 @@ import {
   type MonitorMetrics,
   type MonitorSpec,
   type MountMode,
+  computeBackClearanceM,
   computeMonitorMetrics,
   metersToCm,
   metersToInches,
@@ -84,21 +85,20 @@ function getStandCenterZ(metrics: MonitorMetrics): number {
   return -metrics.standDepthM / 2 + 0.03;
 }
 
-function createStandFootprintLoop(
-  metrics: MonitorMetrics,
+function createFootprintLoopFromBounds(
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
   color: number,
   y: number,
   opacity: number,
 ): THREE.LineLoop {
-  const halfW = metrics.standWidthM / 2;
-  const centerZ = getStandCenterZ(metrics);
-  const halfD = metrics.standDepthM / 2;
-
   const points = [
-    new THREE.Vector3(-halfW, y, centerZ - halfD),
-    new THREE.Vector3(halfW, y, centerZ - halfD),
-    new THREE.Vector3(halfW, y, centerZ + halfD),
-    new THREE.Vector3(-halfW, y, centerZ + halfD),
+    new THREE.Vector3(minX, y, minZ),
+    new THREE.Vector3(maxX, y, minZ),
+    new THREE.Vector3(maxX, y, maxZ),
+    new THREE.Vector3(minX, y, maxZ),
   ];
   const geometry = new THREE.BufferGeometry().setFromPoints(points);
   const material = new THREE.LineBasicMaterial({
@@ -109,6 +109,26 @@ function createStandFootprintLoop(
   const loop = new THREE.LineLoop(geometry, material);
   loop.name = 'stand-footprint';
   return loop;
+}
+
+function createStandFootprintLoop(
+  metrics: MonitorMetrics,
+  color: number,
+  y: number,
+  opacity: number,
+): THREE.LineLoop {
+  const halfW = metrics.standWidthM / 2;
+  const centerZ = getStandCenterZ(metrics);
+  const halfD = metrics.standDepthM / 2;
+  return createFootprintLoopFromBounds(
+    -halfW,
+    halfW,
+    centerZ - halfD,
+    centerZ + halfD,
+    color,
+    y,
+    opacity,
+  );
 }
 
 export function createScreenTexture(
@@ -262,11 +282,51 @@ function attachConfiguredGlbModel(
     standAssembly.visible = config.mountMode === 'stand';
   }
 
-  targetGroup.add(model);
+  model.updateMatrixWorld(true);
+  const backClearanceM = computeBackClearanceM(metrics, config.mountMode);
 
   if (config.mountMode === 'stand') {
+    const standBase =
+      model.getObjectByName('Stand_Base') ??
+      model.getObjectByName('Stand_FlatBase') ??
+      standAssembly;
+    if (standBase) {
+      const standBox = new THREE.Box3().setFromObject(standBase);
+      if (!standBox.isEmpty()) {
+        // Sit the stand bottom flush on the desk (y = 0) and align its rear edge flush with -backClearanceM
+        const offsetY = -standBox.min.y;
+        const offsetZ = -backClearanceM - standBox.min.z;
+        model.position.y += offsetY;
+        model.position.z += offsetZ;
+
+        targetGroup.add(model);
+        targetGroup.add(
+          createFootprintLoopFromBounds(
+            standBox.min.x,
+            standBox.max.x,
+            standBox.min.z + offsetZ,
+            standBox.max.z + offsetZ,
+            0xe87a3e,
+            0.001,
+            0.9,
+          ),
+        );
+        return;
+      }
+    }
+    targetGroup.add(model);
     targetGroup.add(createStandFootprintLoop(metrics, 0xe87a3e, 0.001, 0.9));
+    return;
   }
+
+  // Floating Arm mode: align rear of panel assembly with ARM_BACK_CLEARANCE_M
+  if (panelAssembly) {
+    const panelBox = new THREE.Box3().setFromObject(panelAssembly);
+    if (!panelBox.isEmpty()) {
+      model.position.z += -backClearanceM - panelBox.min.z;
+    }
+  }
+  targetGroup.add(model);
 }
 
 export function buildMonitorGroup(config: MonitorRenderConfig): THREE.Group {
