@@ -7,6 +7,8 @@ export interface MonitorSpec {
   readonly label: string;
   readonly diagonalInches: number;
   readonly aspect: AspectRatioKey;
+  readonly defaultCurvature?: CurvatureKey;
+  readonly modelUrl?: string;
 }
 
 export interface MonitorMetrics {
@@ -90,6 +92,14 @@ export const MONITOR_PRESETS: readonly MonitorSpec[] = Object.freeze([
   Object.freeze({ id: '32-16x9', label: '32" 16:9', diagonalInches: 32, aspect: '16:9' }),
   Object.freeze({ id: '34-21x9', label: '34" 21:9', diagonalInches: 34, aspect: '21:9' }),
   Object.freeze({ id: '38-21x9', label: '38" 21:9', diagonalInches: 38, aspect: '21:9' }),
+  Object.freeze({
+    id: 'lg-39gx950b',
+    label: 'LG 39GX950B',
+    diagonalInches: 39,
+    aspect: '21:9',
+    defaultCurvature: '1500R',
+    modelUrl: '/models/lg-39gx950b.glb',
+  }),
   Object.freeze({ id: '49-32x9', label: '49" 32:9', diagonalInches: 49, aspect: '32:9' }),
 ]);
 

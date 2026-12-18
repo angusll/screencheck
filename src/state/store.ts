@@ -155,7 +155,11 @@ export function createVisualizerStore(): VisualizerStore {
       if (!preset) {
         return;
       }
-      update({ spec: preset, customPopoverOpen: false });
+      update({
+        spec: preset,
+        customPopoverOpen: false,
+        ...(preset.defaultCurvature ? { curvature: preset.defaultCurvature } : {}),
+      });
     },
 
     applyCustomSpec(diagonalInput: unknown, aspectInput: unknown): void {

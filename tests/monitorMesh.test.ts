@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { MONITOR_PRESETS, computeMonitorMetrics } from '../src/domain/monitors';
+import { isAllowedModelUrl } from '../src/scene/modelLoader';
 import {
   buildGhostGroup,
   buildMonitorGroup,
   disposeObject3D,
   getScreenCenterLocalY,
 } from '../src/scene/monitorMesh';
+import { createVisualizerStore } from '../src/state/store';
 
 describe('monitorMesh procedural 1:1 builder', () => {
   it('builds flat monitor at exact 1:1 meter bounding width and places stand base at y = 0', () => {
@@ -88,5 +90,20 @@ describe('monitorMesh procedural 1:1 builder', () => {
       0.12 + computeMonitorMetrics(spec, 'flat', 'stand').outerHeightM / 2,
       4,
     );
+  });
+
+  it('registers LG 39GX950B preset with 1500R default curvature and strict /models/*.glb URL allow-list', () => {
+    const store = createVisualizerStore();
+    store.selectPreset('lg-39gx950b');
+    const state = store.getState();
+
+    expect(state.spec.id).toBe('lg-39gx950b');
+    expect(state.spec.modelUrl).toBe('/models/lg-39gx950b.glb');
+    expect(state.curvature).toBe('1500R');
+
+    expect(isAllowedModelUrl('/models/lg-39gx950b.glb')).toBe(true);
+    expect(isAllowedModelUrl('https://evil.example/models/a.glb')).toBe(false);
+    expect(isAllowedModelUrl('/models/../secret.glb')).toBe(false);
+    expect(isAllowedModelUrl('/models/script.js')).toBe(false);
   });
 });

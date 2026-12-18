@@ -9,6 +9,7 @@ import {
   metersToInches,
 } from '../domain/monitors';
 import type { GhostSnapshot } from '../state/store';
+import { getCachedMonitorModel, loadMonitorModel } from './modelLoader';
 
 export interface MonitorRenderConfig {
   readonly spec: MonitorSpec;
@@ -243,10 +244,60 @@ export function createScreenTexture(
   return texture;
 }
 
+function attachConfiguredGlbModel(
+  targetGroup: THREE.Group,
+  model: THREE.Group,
+  config: MonitorRenderConfig,
+  metrics: MonitorMetrics,
+): void {
+  model.name = 'monitor-glb-model';
+
+  const panelAssembly = model.getObjectByName('PanelAssembly');
+  if (panelAssembly) {
+    panelAssembly.position.y = config.screenBottomHeightM;
+  }
+
+  const standAssembly = model.getObjectByName('StandAssembly');
+  if (standAssembly) {
+    standAssembly.visible = config.mountMode === 'stand';
+  }
+
+  targetGroup.add(model);
+
+  if (config.mountMode === 'stand') {
+    targetGroup.add(createStandFootprintLoop(metrics, 0xe87a3e, 0.001, 0.9));
+  }
+}
+
 export function buildMonitorGroup(config: MonitorRenderConfig): THREE.Group {
   const metrics = computeMonitorMetrics(config.spec, config.curvature, config.mountMode);
   const group = new THREE.Group();
   group.name = 'active-monitor';
+
+  if (config.spec.modelUrl) {
+    const cachedModel = getCachedMonitorModel(config.spec.modelUrl);
+    if (cachedModel) {
+      attachConfiguredGlbModel(group, cachedModel, config, metrics);
+      return group;
+    }
+
+    const modelUrl = config.spec.modelUrl;
+    void loadMonitorModel(modelUrl).then((loadedModel) => {
+      if (!loadedModel) {
+        return;
+      }
+      if (group.userData.__disposed === true) {
+        disposeObject3D(loadedModel);
+        return;
+      }
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        group.remove(child);
+        disposeObject3D(child);
+      }
+      attachConfiguredGlbModel(group, loadedModel, config, metrics);
+    });
+  }
 
   const panelCenterY = getScreenCenterLocalY(metrics, config.screenBottomHeightM);
   const activeOffsetY = (metrics.bezelBottomM - metrics.bezelTopSideM) / 2;
@@ -432,6 +483,7 @@ function disposeMaterial(material: THREE.Material): void {
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {
+  root.userData.__disposed = true;
   const disposedGeometries = new Set<THREE.BufferGeometry>();
   const disposedMaterials = new Set<THREE.Material>();
 
