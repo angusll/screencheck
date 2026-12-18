@@ -92,7 +92,13 @@ describe('monitorMesh procedural 1:1 builder', () => {
     );
   });
 
-  it('registers LG 39GX950B preset with 1500R default curvature and strict /models/*.glb URL allow-list', () => {
+  it('registers all 7 real GLB monitor presets with valid /models/*.glb URLs', () => {
+    const glbPresets = MONITOR_PRESETS.filter((p) => typeof p.modelUrl === 'string');
+    expect(glbPresets.map((p) => p.diagonalInches)).toEqual([24, 27, 32, 34, 39, 45, 49]);
+    for (const preset of glbPresets) {
+      expect(isAllowedModelUrl(preset.modelUrl!)).toBe(true);
+    }
+
     const store = createVisualizerStore();
     store.selectPreset('lg-39gx950b');
     const state = store.getState();
@@ -101,7 +107,6 @@ describe('monitorMesh procedural 1:1 builder', () => {
     expect(state.spec.modelUrl).toBe('/models/lg-39gx950b.glb');
     expect(state.curvature).toBe('1500R');
 
-    expect(isAllowedModelUrl('/models/lg-39gx950b.glb')).toBe(true);
     expect(isAllowedModelUrl('https://evil.example/models/a.glb')).toBe(false);
     expect(isAllowedModelUrl('/models/../secret.glb')).toBe(false);
     expect(isAllowedModelUrl('/models/script.js')).toBe(false);
